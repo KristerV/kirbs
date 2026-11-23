@@ -7,7 +7,7 @@ defmodule Kirbs.Resources.Order.Changes.ApplyCheckout do
   use Ash.Resource.Change
 
   alias Kirbs.Orders.Config
-  alias Kirbs.Resources.Item
+  alias Kirbs.Resources.{Item, OrderItem}
   alias Kirbs.Resources.Order.Changes.LockOrder
   alias Kirbs.Shipping.{PickupPoints, Rates}
 
@@ -106,7 +106,9 @@ defmodule Kirbs.Resources.Order.Changes.ApplyCheckout do
 
     Enum.reduce_while(order.order_items, {:ok, order}, fn order_item, acc ->
       with {:ok, item} <- Item.get(order_item.item_id),
-           {:ok, _} <- Item.extend_reservation(item, until, held_until) do
+           {:ok, _} <-
+             Item.extend_reservation(item, until, order_item.held_until || held_until),
+           {:ok, _} <- OrderItem.set_held_until(order_item, until) do
         {:cont, acc}
       else
         {:error, error} -> {:halt, {:error, error}}

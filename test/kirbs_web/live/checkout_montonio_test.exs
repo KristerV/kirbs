@@ -17,7 +17,9 @@ defmodule KirbsWeb.CheckoutMontonioTest do
 
   defp checkout(conn, item) do
     conn = get(conn, ~p"/")
-    {:ok, view, _html} = live(conn, ~p"/checkout/#{item.slug}")
+    {:ok, item_view, _html} = live(conn, ~p"/p/#{item.slug}")
+    item_view |> element("#add-to-cart") |> render_click()
+    {:ok, view, _html} = live(conn, ~p"/checkout")
     view
   end
 
@@ -91,7 +93,7 @@ defmodule KirbsWeb.CheckoutMontonioTest do
     view |> form("#checkout-form", checkout: params()) |> render_submit()
 
     assert has_element?(view, "#checkout-payment-failed")
-    assert has_element?(view, "#retry-checkout")
+    assert has_element?(view, "#back-to-shop")
     assert [%{status: :cancelled}] = Order.list_recent!()
     assert Item.get!(item.id).kirbs_status == :available
   end

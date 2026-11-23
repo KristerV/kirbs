@@ -286,6 +286,8 @@ defmodule Kirbs.Resources.OrderTest do
       [past, id]
     )
 
+    Kirbs.Repo.query!("UPDATE order_items SET held_until = $1 WHERE order_id = $2", [past, id])
+
     Order.get!(order.id)
   end
 end

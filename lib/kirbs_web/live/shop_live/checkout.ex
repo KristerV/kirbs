@@ -1,21 +1,22 @@
 defmodule KirbsWeb.ShopLive.Checkout do
   @moduledoc """
-  Single-item checkout `/checkout/:slug`.
+  Cart checkout `/checkout`.
 
-  The connected mount reserves the item (`Order.start`, 10 minutes) and patches to
-  `?order=TOKEN` so a reload resumes the same pending order. The buyer fills in contact and
-  delivery, then submits (`Order.submit`) and is sent to Montonio to pay. Shipping is priced
-  by Montonio (`Rates`) when the form is shown. Without Montonio keys nothing is reserved.
+  Checks out the browser's cart (`@cart` from `KirbsWeb.LiveCart`, items already held by
+  `Kirbs.Services.Orders.AddToCart`). The buyer fills in contact and delivery, then submits
+  (`Order.submit`, hold extended for the payment) and is sent to Montonio to pay. Shipping is
+  priced by Montonio (`Rates`) for all items together when the form is shown.
 
-  Funnel tracking: `reserved` when the reservation is made, `checkout_started` when the form
-  is first shown, `identify_by_email` once the buyer typed a valid email.
+  Funnel tracking: `checkout_started` when the form is first shown, `identify_by_email` once
+  the buyer typed a valid email.
   """
   use KirbsWeb, :live_view
 
-  import KirbsWeb.ShopComponents
-
   alias Kirbs.Montonio.Config, as: MontonioConfig
-  alias Kirbs.Resources.{Item, Order}
+  alias Kirbs.Orders.CartUpdates
+  alias Kirbs.Resources.Order
+  alias Kirbs.Services.Orders.PruneCart
+  alias KirbsWeb.LiveCart
   alias Kirbs.Services.Orders.StartMontonioPayment
   alias Kirbs.Shipping.{PickupPoints, Rates}
   alias KirbsWeb.Shop.Labels
@@ -23,40 +24,31 @@ defmodule KirbsWeb.ShopLive.Checkout do
 
   @email ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-  def mount(%{"slug" => slug}, _session, socket) do
-    case Item.get_published_by_slug(slug, not_found_error?: false) do
-      {:ok, %Item{} = item} ->
-        {:ok,
-         socket
-         |> assign(:item, item)
-         |> assign(:order, nil)
-         |> assign(
-           :phase,
-           if(MontonioConfig.configured?(), do: :loading, else: :unavailable_payments)
-         )
-         |> assign(:rate_options, [])
-         |> assign(:form, nil)
-         |> assign(:delivery_method, nil)
-         |> assign(:pickup_points, [])
-         |> assign(:point_search, "")
-         |> assign(:identified_email, nil)
-         |> assign(:page_title, "Vormista tellimus | Kirbs")
-         |> assign(:meta, %{robots: "noindex,nofollow"})}
-
-      _ ->
-        {:ok, socket |> put_flash(:error, "Seda toodet ei leitud") |> push_navigate(to: ~p"/")}
-    end
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:order, nil)
+     |> assign(
+       :phase,
+       if(MontonioConfig.configured?(), do: :loading, else: :unavailable_payments)
+     )
+     |> assign(:rate_options, [])
+     |> assign(:form, nil)
+     |> assign(:delivery_method, nil)
+     |> assign(:pickup_points, [])
+     |> assign(:point_search, "")
+     |> assign(:identified_email, nil)
+     |> assign(:page_title, "Vormista tellimus | Kirbs")
+     |> assign(:meta, %{robots: "noindex,nofollow"})}
   end
 
-  # The disconnected render only shows the skeleton: reserving must happen exactly once, on
-  # the connected mount.
-  def handle_params(params, _uri, socket) do
+  # The disconnected render only shows the skeleton; prices are fetched on the connected mount.
+  def handle_params(_params, _uri, socket) do
     cond do
       not connected?(socket) -> {:noreply, socket}
-      socket.assigns.phase == :unavailable_payments -> {:noreply, socket}
-      socket.assigns.order -> {:noreply, socket}
-      token = params["order"] -> {:noreply, resume(socket, token)}
-      true -> {:noreply, start_order(socket)}
+      socket.assigns.phase != :loading -> {:noreply, socket}
+      socket.assigns.cart -> {:noreply, show_form(socket, socket.assigns.cart)}
+      true -> {:noreply, assign(socket, :phase, :empty)}
     end
   end
 
@@ -75,8 +67,16 @@ defmodule KirbsWeb.ShopLive.Checkout do
   def handle_event("submit", %{"checkout" => params}, socket) do
     params = reset_point_on_method_change(params, socket)
 
+    if ran_out?(socket.assigns.cart),
+      do: {:noreply, drop_run_out_items(socket, params)},
+      else: submit(socket, params)
+  end
+
+  defp submit(socket, params) do
     case AshPhoenix.Form.submit(socket.assigns.form, params: params) do
       {:ok, order} ->
+        # the cart is now an order awaiting payment: clear the header in every tab
+        CartUpdates.broadcast(socket.assigns.cart_key, nil)
         {:noreply, socket |> maybe_identify(order.buyer_email) |> pay_with_montonio(order)}
 
       {:error, form} ->
@@ -84,14 +84,29 @@ defmodule KirbsWeb.ShopLive.Checkout do
     end
   end
 
-  def handle_info(:reservation_expired, socket) do
-    case socket.assigns.phase do
-      :form -> {:noreply, assign(socket, :phase, :expired)}
-      _ -> {:noreply, socket}
+  # --- order lifecycle ----------------------------------------------------
+
+  defp ran_out?(cart), do: DateTime.compare(cart.reserved_until, DateTime.utc_now()) != :gt
+
+  # The oldest item's hour ended before the page timer pruned it: drop it now and let the buyer
+  # confirm the rest (new totals and shipping) rather than failing the whole submit.
+  defp drop_run_out_items(socket, params) do
+    case PruneCart.run(socket.assigns.cart) do
+      {:ok, %Order{} = cart} ->
+        socket
+        |> LiveCart.put_cart(cart)
+        |> show_form(cart)
+        |> then(&assign_form(&1, AshPhoenix.Form.validate(&1.assigns.form, params)))
+        |> assign_delivery(params["delivery_method"])
+        |> put_flash(
+          :error,
+          "Mõne eseme hoidmisaeg sai läbi ja see eemaldati. Kontrolli tellimust."
+        )
+
+      _ ->
+        LiveCart.put_cart(socket, nil)
     end
   end
-
-  # --- order lifecycle ----------------------------------------------------
 
   # On any failure the service has already cancelled the order (items released): show the
   # error with a way to start over rather than leaving an unpayable reservation behind.
@@ -102,63 +117,22 @@ defmodule KirbsWeb.ShopLive.Checkout do
     end
   end
 
-  defp start_order(socket) do
-    item = socket.assigns.item
+  defp show_form(socket, cart) do
+    items = Enum.map(cart.order_items, & &1.item)
 
-    attrs = %{
-      ab_visitor_id: socket.assigns[:ab_funnel_visitor_id],
-      ab_assignments: socket.assigns[:ab_funnel_assignments]
-    }
-
-    case Order.start([item.id], attrs) do
-      {:ok, order} ->
-        socket
-        |> Track.event(:reserved, item_meta(item))
-        |> push_patch(to: ~p"/checkout/#{item.slug}?#{[order: order.token]}", replace: true)
-
-      {:error, _} ->
-        assign(socket, :phase, :unavailable)
-    end
-  end
-
-  defp resume(socket, token) do
-    item = socket.assigns.item
-
-    case Order.get_by_token(token, not_found_error?: false) do
-      {:ok, %{status: :pending} = order} ->
-        if Enum.any?(order.order_items, &(&1.item_id == item.id)) and not expired?(order) do
-          show_form(socket, order)
-        else
-          assign(socket, :phase, :expired)
-        end
-
-      {:ok, order} when not is_nil(order) ->
-        push_navigate(socket, to: ~p"/order/#{order.token}")
-
-      _ ->
-        start_order(socket)
-    end
-  end
-
-  defp show_form(socket, order) do
-    case Rates.options([socket.assigns.item]) do
+    case Rates.options(items) do
       {:ok, options} ->
-        ms = max(DateTime.diff(order.reserved_until, DateTime.utc_now(), :millisecond), 0)
-        Process.send_after(self(), :reservation_expired, ms)
-
         socket
-        |> assign(:order, order)
+        |> assign(:order, cart)
         |> assign(:rate_options, options)
         |> assign(:phase, :form)
-        |> assign_form(AshPhoenix.Form.for_update(order, :submit, as: "checkout"))
-        |> Track.event(:checkout_started, item_meta(socket.assigns.item))
+        |> assign_form(AshPhoenix.Form.for_update(cart, :submit, as: "checkout"))
+        |> Track.event(:checkout_started, cart_meta(cart))
 
       {:error, _reason} ->
         assign(socket, :phase, :unavailable_shipping)
     end
   end
-
-  defp expired?(order), do: DateTime.compare(order.reserved_until, DateTime.utc_now()) != :gt
 
   # --- form helpers -------------------------------------------------------
 
@@ -231,12 +205,12 @@ defmodule KirbsWeb.ShopLive.Checkout do
 
   defp maybe_identify(socket, _), do: socket
 
-  defp item_meta(item) do
+  defp cart_meta(cart) do
     %{
-      item_id: item.id,
-      content_ids: [item.id],
-      content_name: item_title(item),
-      value: item.listed_price && Decimal.to_float(item.listed_price),
+      content_ids: Enum.map(cart.order_items, & &1.item_id),
+      content_name: cart.order_items |> Enum.map(& &1.title) |> Enum.join(", "),
+      num_items: length(cart.order_items),
+      value: cart.items_total_cents / 100,
       currency: "EUR"
     }
   end
@@ -250,78 +224,78 @@ defmodule KirbsWeb.ShopLive.Checkout do
     end
   end
 
-  defp total_cents(order, method, options),
-    do: order.items_total_cents + (shipping_cents(method, options) || 0)
+  defp total_cents(cart, method, options),
+    do: cart.items_total_cents + (shipping_cents(method, options) || 0)
 
   # --- view ---------------------------------------------------------------
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id}>
-      <%= case @phase do %>
-        <% :loading -> %>
+    <Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id} cart={@cart}>
+      <%= case {@phase, @cart} do %>
+        <% {:loading, _} -> %>
           <.state_card
             id="checkout-loading"
             icon="hero-clock"
-            title="Broneerime eset sinu jaoks..."
+            title="Arvutame tarnehinda..."
             text="Üks hetk."
           />
-        <% :unavailable -> %>
+        <% {:empty, _} -> %>
           <.state_card
-            id="checkout-unavailable"
-            icon="hero-face-frown"
-            title="See ese ei ole enam saadaval"
-            text="Keegi jõudis sinust ette. Ühe eksemplariga esemed lähevad kiiresti."
+            id="checkout-empty"
+            icon="hero-shopping-bag"
+            title="Ostukorv on tühi"
+            text="Lisatud esemeid hoiame 1 tund. Kui see aeg sai läbi, on need jälle poes."
           >
             <.link navigate={~p"/"} id="back-to-shop" class={primary_button()}>
-              Vaata teisi tooteid
+              Vaata tooteid
             </.link>
           </.state_card>
-        <% :payment_failed -> %>
+        <% {:payment_failed, _} -> %>
           <.state_card
             id="checkout-payment-failed"
             icon="hero-exclamation-triangle"
             title="Makse alustamine ebaõnnestus"
-            text="Maksekeskkonnaga ei õnnestunud ühendust luua. Broneering vabastati, proovi uuesti."
+            text="Maksekeskkonnaga ei õnnestunud ühendust luua. Esemed läksid tagasi poodi, proovi uuesti."
           >
-            <.link navigate={~p"/checkout/#{@item.slug}"} id="retry-checkout" class={primary_button()}>
-              Proovi uuesti
+            <.link navigate={~p"/"} id="back-to-shop" class={primary_button()}>
+              Tagasi poodi
             </.link>
           </.state_card>
-        <% :unavailable_payments -> %>
+        <% {:unavailable_payments, _} -> %>
           <.state_card
             id="checkout-unavailable-payments"
             icon="hero-wrench-screwdriver"
             title="Makseviis ei ole hetkel saadaval"
             text="Tellimusi ei saa praegu esitada. Proovi hiljem uuesti."
           >
-            <.link navigate={~p"/p/#{@item.slug}"} id="back-to-item" class={primary_button()}>
-              Tagasi toote juurde
+            <.link navigate={~p"/ostukorv"} id="back-to-cart" class={primary_button()}>
+              Tagasi ostukorvi
             </.link>
           </.state_card>
-        <% :unavailable_shipping -> %>
+        <% {:unavailable_shipping, _} -> %>
           <.state_card
             id="checkout-unavailable-shipping"
             icon="hero-exclamation-triangle"
             title="Tarne hinda ei õnnestunud arvutada"
-            text="Broneering hoitakse mõne minuti. Proovi hetke pärast uuesti."
+            text="Esemed on endiselt sinu ostukorvis. Proovi hetke pärast uuesti."
           >
-            <.link navigate={~p"/checkout/#{@item.slug}"} id="retry-checkout" class={primary_button()}>
+            <.link navigate={~p"/checkout"} id="retry-checkout" class={primary_button()}>
               Proovi uuesti
             </.link>
           </.state_card>
-        <% :expired -> %>
+        <% {:form, nil} -> %>
           <.state_card
             id="checkout-expired"
             icon="hero-clock"
-            title="Broneering aegus"
-            text="Hoidsime eset sinu jaoks 10 minutit. Proovi uuesti, kui see on veel saadaval."
+            title="Aeg sai läbi"
+            text="Hoidsime iga eset 1 tund. Lisa need uuesti ostukorvi, kui need on veel saadaval."
           >
-            <.link navigate={~p"/checkout/#{@item.slug}"} id="retry-checkout" class={primary_button()}>
-              Broneeri uuesti
+            <.link navigate={~p"/"} id="back-to-shop" class={primary_button()}>
+              Tagasi poodi
             </.link>
           </.state_card>
-        <% :form -> %>
+        <% {:form, _cart} -> %>
           {render_form(assigns)}
       <% end %>
     </Layouts.app>
@@ -332,10 +306,11 @@ defmodule KirbsWeb.ShopLive.Checkout do
     ~H"""
     <div id="checkout" class="mx-auto max-w-5xl">
       <.link
-        navigate={~p"/p/#{@item.slug}"}
+        navigate={~p"/ostukorv"}
+        id="back-to-cart"
         class="text-sm font-semibold text-stone-500 transition-colors hover:text-orange-600"
       >
-        <.icon name="hero-arrow-left-micro" class="size-4" /> Tagasi toote juurde
+        <.icon name="hero-arrow-left-micro" class="size-4" /> Tagasi ostukorvi
       </.link>
 
       <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
@@ -346,15 +321,12 @@ defmodule KirbsWeb.ShopLive.Checkout do
           id="reservation-timer"
           class="flex items-center gap-2 rounded-full bg-orange-100 px-4 py-1.5 text-sm font-bold text-orange-700"
         >
-          <.icon name="hero-clock" class="size-4" /> Hoiame eset sinu jaoks
-          <span
+          <.icon name="hero-clock" class="size-4" /> Esimene ese vabaneb
+          <Layouts.countdown
             id="countdown"
-            phx-hook="Countdown"
-            phx-update="ignore"
-            data-deadline={DateTime.to_iso8601(@order.reserved_until)}
-            class="min-w-10 text-center font-black tabular-nums"
-          >
-          </span>
+            deadline={@cart.reserved_until}
+            class="data-[low=true]:text-red-600"
+          /> pärast
         </p>
       </div>
 
@@ -475,7 +447,7 @@ defmodule KirbsWeb.ShopLive.Checkout do
             <p id="payment-info" class="mt-4 flex items-start gap-3 text-stone-700">
               <.icon name="hero-credit-card" class="mt-0.5 size-6 shrink-0 text-orange-500" />
               <span>
-                Maksa turvaliselt oma internetipangas (Montonio). Hoiame eset sinu jaoks 30 minutit.
+                Maksa turvaliselt oma internetipangas (Montonio). Pärast kinnitamist hoiame esemeid makse jaoks 30 minutit.
               </span>
             </p>
           </section>
@@ -484,26 +456,30 @@ defmodule KirbsWeb.ShopLive.Checkout do
         <aside id="order-summary" class="lg:sticky lg:top-24 lg:self-start">
           <div class="rounded-3xl border border-orange-100 bg-white p-5 sm:p-6">
             <h2 class="text-lg font-black text-stone-900">Tellimus</h2>
-            <div class="mt-4 flex gap-4">
-              <div class="size-20 shrink-0 overflow-hidden rounded-2xl bg-orange-100/60">
-                <img
-                  :if={List.first(@item.images)}
-                  src={~p"/img/320/#{List.first(@item.images).id}"}
-                  alt=""
-                  class="size-full object-cover"
-                />
-              </div>
-              <div class="min-w-0">
-                <p class="font-bold leading-snug text-stone-800">{item_title(@item)}</p>
-                <p class="mt-1 font-black text-stone-900">{Labels.cents(@order.items_total_cents)}</p>
-              </div>
-            </div>
+            <ul id="summary-lines" class="mt-4 space-y-3">
+              <li :for={oi <- @cart.order_items} id={"summary-#{oi.item_id}"} class="flex gap-3">
+                <div class="size-14 shrink-0 overflow-hidden rounded-xl bg-orange-100/60">
+                  <img
+                    :if={List.first(oi.item.images)}
+                    src={~p"/img/320/#{List.first(oi.item.images).id}"}
+                    alt=""
+                    class="size-full object-cover"
+                  />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-bold leading-snug text-stone-800">{oi.title}</p>
+                  <p class="mt-0.5 text-sm font-black text-stone-900">
+                    {Labels.cents(oi.price_cents)}
+                  </p>
+                </div>
+              </li>
+            </ul>
 
             <dl class="mt-5 space-y-2 border-t border-orange-100 pt-4 text-sm">
               <div class="flex justify-between">
-                <dt class="text-stone-500">Toode</dt>
+                <dt class="text-stone-500">Tooted ({length(@cart.order_items)})</dt>
                 <dd id="summary-items" class="font-semibold">
-                  {Labels.cents(@order.items_total_cents)}
+                  {Labels.cents(@cart.items_total_cents)}
                 </dd>
               </div>
               <div class="flex justify-between">
@@ -522,7 +498,7 @@ defmodule KirbsWeb.ShopLive.Checkout do
               <div class="flex justify-between border-t border-orange-100 pt-3 text-base">
                 <dt class="font-black text-stone-900">Kokku</dt>
                 <dd id="summary-total" class="font-black text-stone-900">
-                  {Labels.cents(total_cents(@order, @delivery_method, @rate_options))}
+                  {Labels.cents(total_cents(@cart, @delivery_method, @rate_options))}
                 </dd>
               </div>
             </dl>

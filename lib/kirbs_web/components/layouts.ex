@@ -28,6 +28,7 @@ defmodule KirbsWeb.Layouts do
     doc: "the current [scope](https://hexdocs.pm/phoenix/scopes.html)"
 
   attr :meta_pixel_id, :string, default: nil, doc: "Meta pixel id (`@meta_pixel_id`); nil = off"
+  attr :cart, :map, default: nil, doc: "the open cart (`@cart` from `KirbsWeb.LiveCart`)"
 
   slot :inner_block, required: true
 
@@ -59,24 +60,25 @@ defmodule KirbsWeb.Layouts do
             <.link
               navigate={~p"/"}
               id="nav-shop"
-              class="rounded-full px-3 py-1.5 transition-colors hover:bg-orange-100 hover:text-orange-600"
+              class="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-orange-100 hover:text-orange-600 sm:inline-block"
             >
               Pood
             </.link>
             <.link
               navigate={~p"/meist"}
               id="nav-about"
-              class="rounded-full px-3 py-1.5 transition-colors hover:bg-orange-100 hover:text-orange-600"
+              class="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-orange-100 hover:text-orange-600 sm:inline-block"
             >
               Kuidas see töötab
             </.link>
             <.link
               navigate={~p"/muuda"}
               id="nav-sell"
-              class="rounded-full bg-orange-500 px-4 py-1.5 text-white shadow-sm shadow-orange-500/30 transition hover:bg-orange-600"
+              class="whitespace-nowrap rounded-full bg-orange-500 px-4 py-1.5 text-white shadow-sm shadow-orange-500/30 transition hover:bg-orange-600"
             >
               Müü meiega
             </.link>
+            <.cart_button cart={@cart} />
           </nav>
         </div>
       </header>
@@ -94,6 +96,9 @@ defmodule KirbsWeb.Layouts do
           <div class="flex flex-wrap gap-4">
             <.link navigate={~p"/muuda"} class="transition-colors hover:text-orange-600">
               Müü oma riided
+            </.link>
+            <.link navigate={~p"/meist"} class="transition-colors hover:text-orange-600">
+              Kuidas see töötab
             </.link>
             <.link navigate={~p"/uudised"} class="transition-colors hover:text-orange-600">
               Uudised
@@ -138,6 +143,54 @@ defmodule KirbsWeb.Layouts do
 
       <.flash_group flash={@flash} />
   """
+  attr :cart, :map, default: nil
+
+  @doc "Header cart link: item count and, while the cart is open, the oldest item's time left."
+  def cart_button(assigns) do
+    ~H"""
+    <.link
+      navigate={~p"/ostukorv"}
+      id="header-cart"
+      aria-label="Ostukorv"
+      class={[
+        "ml-1 flex items-center gap-1.5 rounded-full py-1.5 transition",
+        if(@cart,
+          do: "bg-stone-900 pl-3 pr-3.5 text-white shadow-sm hover:bg-stone-700",
+          else: "px-2 text-stone-600 hover:bg-orange-100 hover:text-orange-600"
+        )
+      ]}
+    >
+      <.icon name="hero-shopping-bag" class="size-5" />
+      <%= if @cart do %>
+        <span id="header-cart-count" class="font-black">{length(@cart.order_items)}</span>
+        <span class="text-white/40">·</span>
+        <.countdown id="header-cart-countdown" deadline={@cart.reserved_until} />
+      <% end %>
+    </.link>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :deadline, DateTime, required: true
+  attr :class, :string, default: nil
+
+  @doc """
+  m:ss until `deadline`, ticking in the browser (display only, the server enforces it). The DOM
+  id includes the deadline so a restarted hold remounts the hook.
+  """
+  def countdown(assigns) do
+    ~H"""
+    <span
+      id={"#{@id}-#{DateTime.to_unix(@deadline)}"}
+      phx-hook="Countdown"
+      phx-update="ignore"
+      data-deadline={DateTime.to_iso8601(@deadline)}
+      class={["inline-block min-w-10 text-center font-black tabular-nums", @class]}
+    >
+    </span>
+    """
+  end
+
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
 

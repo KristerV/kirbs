@@ -8,7 +8,7 @@ defmodule KirbsWeb.AboutLive.Index do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} cart={@cart}>
       <article id="about-page" class="mx-auto max-w-3xl">
         <h1 class="text-4xl font-black tracking-tight text-stone-900">
           Kvaliteetsed lasteriided uue elu ootel

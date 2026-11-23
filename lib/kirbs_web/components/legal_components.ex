@@ -7,12 +7,13 @@ defmodule KirbsWeb.LegalComponents do
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :flash, :map, required: true
+  attr :cart, :map, default: nil
   slot :inner_block, required: true
 
   @doc "Wraps a legal page in the storefront layout with a readable text column and cross links."
   def legal_page(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} cart={@cart}>
       <article id={@id} class="mx-auto max-w-3xl">
         <h1 class="text-3xl font-black tracking-tight text-stone-900">{@title}</h1>
         <%!-- TODO(owner/lawyer): add the "in force from" date once the wording is signed off. --%>

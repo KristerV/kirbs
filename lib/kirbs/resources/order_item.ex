@@ -16,15 +16,21 @@ defmodule Kirbs.Resources.OrderItem do
 
   code_interface do
     define :create
+    define :set_held_until, args: [:held_until]
   end
 
   actions do
-    default_accept [:order_id, :item_id, :title, :price_cents]
+    default_accept [:order_id, :item_id, :title, :price_cents, :held_until]
 
     defaults [:create, :destroy]
 
     read :read do
       primary? true
+    end
+
+    # Checkout submitted: every item now shares the order's payment hold.
+    update :set_held_until do
+      accept [:held_until]
     end
   end
 
@@ -33,6 +39,10 @@ defmodule Kirbs.Resources.OrderItem do
 
     attribute :title, :string, allow_nil?: false
     attribute :price_cents, :integer, allow_nil?: false, constraints: [min: 0]
+
+    # This item's own hold deadline (= Item.reserved_until while the order holds it). In a
+    # cart every item has its own hour; nil on orders from before carts (use the order's).
+    attribute :held_until, :utc_datetime_usec
 
     create_timestamp :created_at
   end

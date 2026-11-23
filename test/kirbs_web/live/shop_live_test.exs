@@ -344,7 +344,7 @@ defmodule KirbsWeb.ShopLiveTest do
       assert has_element?(view, "#item-attributes", "Reima")
       assert has_element?(view, "#item-price")
       assert has_element?(view, "#breadcrumbs")
-      assert has_element?(view, ~s(#reserve-button[href="/checkout/#{ctx.jacket.slug}"]))
+      assert has_element?(view, "#add-to-cart")
     end
 
     test "gallery thumbnails switch the main photo", %{conn: conn} = ctx do
@@ -355,18 +355,20 @@ defmodule KirbsWeb.ShopLiveTest do
       refute view |> element("#gallery-main") |> render() == before
     end
 
-    test "reserve navigates to the checkout", %{conn: conn} = ctx do
+    test "add to cart turns the button into a link to the cart", %{conn: conn} = ctx do
+      conn = get(conn, ~p"/")
       {:ok, view, _html} = live(conn, ~p"/p/#{ctx.jacket.slug}")
 
-      {:ok, _view, _html} =
-        view |> element("#reserve-button") |> render_click() |> follow_redirect(conn)
+      view |> element("#add-to-cart") |> render_click()
+      assert has_element?(view, ~s(#go-to-cart[href="/ostukorv"]))
+      assert has_element?(view, "#header-cart-count", "1")
     end
 
     test "sold items show no reserve button", %{conn: conn} = ctx do
       Kirbs.Resources.Item.update!(ctx.jacket, %{kirbs_status: :sold})
       {:ok, view, _html} = live(conn, ~p"/p/#{ctx.jacket.slug}")
 
-      refute has_element?(view, "#reserve-button")
+      refute has_element?(view, "#add-to-cart")
       assert has_element?(view, "#unavailable-notice")
     end
 

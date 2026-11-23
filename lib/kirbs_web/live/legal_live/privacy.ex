@@ -14,7 +14,7 @@ defmodule KirbsWeb.LegalLive.Privacy do
 
   def render(assigns) do
     ~H"""
-    <.legal_page id="privacy-page" title="Privaatsuspoliitika" flash={@flash}>
+    <.legal_page id="privacy-page" title="Privaatsuspoliitika" flash={@flash} cart={@cart}>
       <%!-- TODO(lawyer): this whole page is a draft and needs GDPR sign-off before launch. --%>
       <h2>Vastutav töötleja</h2>
       <p>

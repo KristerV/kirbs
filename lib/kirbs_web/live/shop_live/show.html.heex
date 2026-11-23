@@ -1,4 +1,4 @@
-<Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id}>
+<Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id} cart={@cart}>
   <.breadcrumbs crumbs={@crumbs} />
 
   <div class="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14">
@@ -85,27 +85,52 @@
       </p>
 
       <div class="mt-6">
-        <%= if @available? do %>
-          <.link
-            id="reserve-button"
-            navigate={~p"/checkout/#{@item.slug}"}
-            class="flex w-full items-center justify-center gap-2 rounded-full bg-orange-500 px-8 py-4 text-lg font-extrabold text-white shadow-lg shadow-orange-500/30 transition hover:-translate-y-0.5 hover:bg-orange-600 hover:shadow-xl hover:shadow-orange-500/40 sm:w-auto sm:min-w-72"
-          >
-            <.icon name="hero-shopping-bag" class="size-6" /> Broneeri
-          </.link>
-          <p class="mt-3 text-sm text-stone-500">
-            Ese on ainult üks. Broneerides hoiame selle sinu jaoks.
-          </p>
-        <% else %>
-          <p
-            id="unavailable-notice"
-            class="rounded-2xl bg-stone-100 px-5 py-4 font-semibold text-stone-600"
-          >
-            See ese ei ole enam saadaval.
-            <.link navigate={~p"/"} class="text-orange-600 underline underline-offset-2">
-              Vaata teisi tooteid
-            </.link>
-          </p>
+        <%= cond do %>
+          <% in_cart?(@cart, @item) -> %>
+            <div id="in-cart" class="flex flex-wrap items-center gap-3">
+              <.link
+                navigate={~p"/ostukorv"}
+                id="go-to-cart"
+                class={big_button(:dark)}
+              >
+                <.icon name="hero-check-circle" class="size-6" /> Ostukorvis · vormista
+              </.link>
+            </div>
+            <p class="mt-3 text-sm text-stone-500">
+              Hoiame seda sinu jaoks veel
+              <Layouts.countdown id="item-hold" deadline={held_in_cart(@cart, @item)} />
+            </p>
+          <% @available? -> %>
+            <button
+              id="add-to-cart"
+              type="button"
+              phx-click="add_to_cart"
+              phx-disable-with="Lisan..."
+              class={big_button()}
+            >
+              <.icon name="hero-shopping-bag" class="size-6" /> Lisa ostukorvi
+            </button>
+            <p class="mt-3 text-sm text-stone-500">
+              Ese on ainult üks. Ostukorvis hoiame seda 1 tund ainult sinu jaoks.
+            </p>
+          <% @held_until -> %>
+            <p
+              id="held-notice"
+              class="rounded-2xl bg-amber-50 px-5 py-4 font-semibold text-amber-800 ring-1 ring-amber-200"
+            >
+              See ese on praegu kellegi teise ostukorvis. Kui ta seda ei osta, vabaneb see
+              hiljemalt kell {format_clock(@held_until)}.
+            </p>
+          <% true -> %>
+            <p
+              id="unavailable-notice"
+              class="rounded-2xl bg-stone-100 px-5 py-4 font-semibold text-stone-600"
+            >
+              See ese ei ole enam saadaval.
+              <.link navigate={~p"/"} class="text-orange-600 underline underline-offset-2">
+                Vaata teisi tooteid
+              </.link>
+            </p>
         <% end %>
       </div>
 

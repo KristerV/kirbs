@@ -20,6 +20,7 @@ defmodule KirbsWeb.SeoController do
     Disallow: /accounting
     Disallow: /settings
     Disallow: /checkout
+    Disallow: /ostukorv
     Disallow: /order
     Disallow: /orders
     Disallow: /login

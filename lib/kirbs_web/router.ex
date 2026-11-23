@@ -18,6 +18,7 @@ defmodule KirbsWeb.Router do
     # (e.g. a future :ad_landing one) needs both of these plugs too.
     plug AbFunnel.Plug.Visitor
     plug KirbsWeb.Plugs.CaptureUtm
+    plug KirbsWeb.Plugs.CartKey
   end
 
   pipeline :api do
@@ -48,12 +49,14 @@ defmodule KirbsWeb.Router do
       on_mount: [
         {KirbsWeb.LiveUserAuth, :live_user_optional},
         AbFunnel.LiveView,
-        KirbsWeb.LiveTracking
+        KirbsWeb.LiveTracking,
+        KirbsWeb.LiveCart
       ] do
       live "/", ShopLive.Index, :index
       live "/k/*path", ShopLive.Index, :category
       live "/p/:slug", ShopLive.Show, :show
-      live "/checkout/:slug", ShopLive.Checkout, :show
+      live "/ostukorv", ShopLive.Cart, :show
+      live "/checkout", ShopLive.Checkout, :show
       live "/order/:token", ShopLive.Order, :show
       live "/muuda", LandingLive.Index, :index
       live "/meist", AboutLive.Index, :index

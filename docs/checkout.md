@@ -1,14 +1,26 @@
 # Checkout and orders (Phase 4)
 
-Flow: item page `Broneeri` -> `/checkout/:slug` (connected mount reserves the item for 10 minutes
-via `Order.start`, patches to `?order=TOKEN` so reloads resume) -> submit (`Order.submit`, hold
-extended to 30 min while the buyer pays) -> Montonio -> `/order/:token` -> `/orders/shipping`
-"Mark shipped" (+ tracking number). Payment is Montonio only and delivery is parcel machine only
+Flow: item page "Lisa ostukorvi" (`Kirbs.Services.Orders.AddToCart`) -> `/ostukorv` -> `/checkout`
+-> submit (`Order.submit`, hold extended to 30 min while the buyer pays) -> Montonio ->
+`/order/:token` -> `/orders/shipping` (Montonio shipment + label; the shipment webhook marks it
+shipped / delivered).
+
+The cart is the browser's pending order: `KirbsWeb.Plugs.CartKey` puts a random `cart_key` in
+the session, `Order.get_cart(cart_key)` finds it, `KirbsWeb.LiveCart` assigns it as `@cart` on
+every public page (header badge + countdown) and follows it across tabs via
+`Kirbs.Orders.CartUpdates`. Every item is held for 1 hour from its own add
+(`Kirbs.Orders.Config.reservation_minutes`, stored in `OrderItem.held_until` = the item's
+`reserved_until`); the order's `reserved_until` is the oldest item's deadline, which the header
+counts down to. `Kirbs.Services.Orders.PruneCart` drops run-out items (the expiry job, the
+page timer and `AddToCart` call it); a cart whose items all ran out expires. `Order.remove_item`
+releases one item (`RemoveFromCart` deletes an emptied cart). On submit every item moves to the
+order's 30 min payment hold. Opening a page never reserves anything, only the add button does.
+Payment is Montonio only and delivery is parcel machine only
 (Omniva, DPD, SmartPosti): no bank transfer, no own pickup. Emails (paid / shipped) are Oban jobs (`Kirbs.Jobs.SendOrderEmailJob`) enqueued inside the Order actions.
 
 ## Order lifecycle
 
-`pending` (items reserved, no contact yet) -> `reserved` (submitted, awaiting payment) -> `paid`
+`pending` (the cart: items reserved, no contact yet) -> `reserved` (submitted, awaiting payment) -> `paid`
 -> `shipped` -> `delivered`; `cancelled` from pending/reserved (expiry or admin).
 
 Item side: `Item.kirbs_status` `:available -> :reserved (reserved_until) -> :sold`.

@@ -43,7 +43,7 @@ defmodule KirbsWeb.ShopLive.Order do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id}>
+    <Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id} cart={@cart}>
       <div id="order-page" class="mx-auto max-w-2xl">
         <div class="text-center">
           <.icon name={status_icon(@order.status)} class="mx-auto size-12 text-orange-500" />
@@ -83,8 +83,7 @@ defmodule KirbsWeb.ShopLive.Order do
         >
           <p class="text-stone-600">Tellimus on pooleli.</p>
           <.link
-            :if={first_item(@order)}
-            navigate={~p"/checkout/#{first_item(@order).item.slug}?#{[order: @order.token]}"}
+            navigate={~p"/ostukorv"}
             id="resume-checkout"
             class="mt-4 inline-block rounded-full bg-orange-500 px-6 py-2.5 font-bold text-white transition hover:bg-orange-600"
           >
@@ -170,8 +169,6 @@ defmodule KirbsWeb.ShopLive.Order do
     </div>
     """
   end
-
-  defp first_item(order), do: List.first(order.order_items)
 
   defp delivery_text(order),
     do: "#{Rates.label(order.delivery_method)}: #{order.pickup_point_name}"

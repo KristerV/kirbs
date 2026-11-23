@@ -74,25 +74,14 @@ defmodule KirbsWeb.OrdersAdminLiveTest do
   end
 
   describe "manual postage" do
-    test "only paid orders are listed; shipping records the tracking number", %{
-      conn: conn,
-      order: order
-    } do
+    test "only paid orders are listed, with no manual mark shipped", %{conn: conn, order: order} do
       {:ok, view, _html} = live(admin_conn(conn), ~p"/orders/shipping")
       refute has_element?(view, "#orders-#{order.id}")
 
       {:ok, _} = Order.mark_paid(order)
       {:ok, view, _html} = live(admin_conn(conn), ~p"/orders/shipping")
       assert has_element?(view, "#orders-#{order.id}", "Tasku Pickup")
-
-      view
-      |> form("#ship-form-#{order.id}", ship: %{tracking_number: "CC9EE"})
-      |> render_submit(%{id: order.id})
-
-      shipped = Order.get!(order.id)
-      assert shipped.status == :shipped
-      assert shipped.tracking_number == "CC9EE"
-      refute has_element?(view, "#orders-#{order.id}")
+      refute has_element?(view, "#ship-form-#{order.id}")
     end
   end
 end

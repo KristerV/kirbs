@@ -1,4 +1,4 @@
-<Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id}>
+<Layouts.app flash={@flash} meta_pixel_id={@meta_pixel_id} cart={@cart}>
   <div id="shop-visit" phx-hook="ShopVisit" phx-update="ignore"></div>
   <.breadcrumbs :if={@category} crumbs={breadcrumb_trail(@tree, @category, @filters)} />
 

@@ -37,7 +37,8 @@ defmodule Kirbs.Resources.Order.Changes.ReserveItems do
     end
   end
 
-  defp reserve_all(item_ids, until) do
+  @doc "Reserves every item until `until`, or `{:error, message}` on the first that is not reservable."
+  def reserve_all(item_ids, until) do
     Enum.reduce_while(item_ids, {:ok, []}, fn id, {:ok, acc} ->
       with {:ok, item} <- fetch(id),
            :ok <- sellable(item),
@@ -64,7 +65,7 @@ defmodule Kirbs.Resources.Order.Changes.ReserveItems do
   defp sellable(%Item{listed_price: nil}), do: {:error, :no_price}
   defp sellable(_item), do: :ok
 
-  defp price_cents(item) do
+  def price_cents(item) do
     item.listed_price |> Decimal.mult(100) |> Decimal.round(0) |> Decimal.to_integer()
   end
 
@@ -72,18 +73,21 @@ defmodule Kirbs.Resources.Order.Changes.ReserveItems do
     items = changeset.context[:reserved_items] || []
 
     Enum.reduce_while(items, {:ok, order}, fn item, acc ->
-      result =
-        OrderItem.create(%{
-          order_id: order.id,
-          item_id: item.id,
-          title: ShopComponents.item_title(item),
-          price_cents: price_cents(item)
-        })
-
-      case result do
+      case create_order_item(order, item) do
         {:ok, _} -> {:cont, acc}
         {:error, error} -> {:halt, {:error, error}}
       end
     end)
+  end
+
+  @doc "Snapshots a reserved item's title and price into an OrderItem."
+  def create_order_item(order, item) do
+    OrderItem.create(%{
+      order_id: order.id,
+      item_id: item.id,
+      title: ShopComponents.item_title(item),
+      price_cents: price_cents(item),
+      held_until: item.reserved_until
+    })
   end
 end

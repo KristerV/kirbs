@@ -1,14 +1,14 @@
 defmodule Kirbs.Orders.Config do
   @moduledoc """
   Reservation timings. Override with
-  `config :kirbs, Kirbs.Orders.Config, reservation_minutes: 10`.
+  `config :kirbs, Kirbs.Orders.Config, reservation_minutes: 60`.
   """
 
-  @defaults [reservation_minutes: 10, montonio_hold_minutes: 30]
+  @defaults [reservation_minutes: 60, montonio_hold_minutes: 30]
 
   def reservation_minutes, do: get(:reservation_minutes)
 
-  @doc "When a freshly started (pending) order's reservation lapses."
+  @doc "When a cart's hold lapses, counted from the last item added."
   def reservation_deadline(now \\ DateTime.utc_now()),
     do: DateTime.add(now, reservation_minutes() * 60, :second)
 

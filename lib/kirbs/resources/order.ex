@@ -2,12 +2,17 @@ defmodule Kirbs.Resources.Order do
   @moduledoc """
   A shop order. Lifecycle:
 
-      pending    items reserved (10 min), buyer has not submitted checkout yet
+      pending    the shopping cart: each item reserved for 1h from its add, not submitted yet
       reserved   checkout submitted, awaiting payment (manual: 72h hold)
       paid       payment confirmed; items are sold
       shipped    handed to the carrier (tracking number optional)
       delivered  delivered / picked up
       cancelled  released (expired or cancelled); items are available again
+
+  Cart: one pending order per browser (`cart_key` from the session, see
+  `Kirbs.Services.Orders.AddToCart`). Each cart item has its own deadline
+  (`OrderItem.held_until`); the order's `reserved_until` is the oldest one. From submit on, all
+  items share the order's payment hold.
 
   Public API for payment integrations (e.g. Montonio): `start/2` -> `submit/2` ->
   `set_montonio_ref/2` -> `mark_paid/1` | `cancel/2`. See docs/checkout.md.
@@ -21,10 +26,15 @@ defmodule Kirbs.Resources.Order do
   postgres do
     table "orders"
     repo Kirbs.Repo
+
+    identity_wheres_to_sql unique_open_cart: "status = 'pending'"
   end
 
   code_interface do
     define :start, args: [:item_ids]
+    define :get_cart, args: [:cart_key]
+    define :add_item, args: [:item_id]
+    define :remove_item, args: [:item_id]
     define :submit
     define :get, args: [:id]
     define :get_by_token, args: [:token]
@@ -73,6 +83,14 @@ defmodule Kirbs.Resources.Order do
       prepare build(load: [order_items: [item: :images]])
     end
 
+    # The browser's open cart (expired or not; callers check `reserved_until`).
+    read :get_cart do
+      get? true
+      argument :cart_key, :string, allow_nil?: false
+      filter expr(cart_key == ^arg(:cart_key) and status == :pending)
+      prepare build(load: [order_items: [item: [:images, :category]]])
+    end
+
     read :get_by_reference do
       get? true
       argument :reference, :string, allow_nil?: false
@@ -101,10 +119,28 @@ defmodule Kirbs.Resources.Order do
 
     # Reserves the items (atomically, see Item.reserve) and opens a pending order.
     create :start do
-      accept [:ab_visitor_id, :ab_assignments]
+      accept [:ab_visitor_id, :ab_assignments, :cart_key]
       argument :item_ids, {:array, :uuid}, allow_nil?: false, constraints: [min_length: 1]
 
       change Changes.ReserveItems
+    end
+
+    # Cart: reserves one more item for its own hour.
+    update :add_item do
+      require_atomic? false
+      accept []
+      argument :item_id, :uuid, allow_nil?: false
+
+      change Changes.AddItem
+    end
+
+    # Cart: releases one item and drops it from the order.
+    update :remove_item do
+      require_atomic? false
+      accept []
+      argument :item_id, :uuid, allow_nil?: false
+
+      change Changes.RemoveItem
     end
 
     # Buyer submitted checkout: contact + delivery. Prices the shipping, moves to :reserved and
@@ -370,6 +406,9 @@ defmodule Kirbs.Resources.Order do
     attribute :shipment_label_url, :string
     attribute :shipment_error, :string
 
+    # Session key of the browser whose cart this is (only meaningful while pending).
+    attribute :cart_key, :string
+
     # Funnel attribution, so a webhook-confirmed payment can still be tracked (docs/tracking.md).
     attribute :ab_visitor_id, :string
     attribute :ab_assignments, :map
@@ -388,5 +427,6 @@ defmodule Kirbs.Resources.Order do
     identity :unique_reference, [:reference]
     identity :unique_montonio_order_ref, [:montonio_order_ref]
     identity :unique_montonio_shipment_id, [:montonio_shipment_id]
+    identity :unique_open_cart, [:cart_key], where: expr(status == :pending)
   end
 end

@@ -1,8 +1,8 @@
 defmodule KirbsWeb.OrdersLive.Shipping do
   @moduledoc """
-  Admin manual postage view: paid orders that still have to leave the house. Shows where to
-  send them (parcel machine), and records "shipped" with an optional tracking number (which
-  triggers the shipped email).
+  Admin postage view: paid orders that still have to leave the house. Shows where to send them
+  (parcel machine) and drives the Montonio shipment and label. Orders leave this list when the
+  Montonio webhook reports the parcel in transit (`Kirbs.Montonio.OrderShipmentHandler`).
   """
   use KirbsWeb, :live_view
 
@@ -13,18 +13,8 @@ defmodule KirbsWeb.OrdersLive.Shipping do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:page_title, "Manual postage")
+     |> assign(:page_title, "To ship")
      |> stream(:orders, Order.list_to_ship!())}
-  end
-
-  def handle_event("ship", %{"id" => id, "ship" => params}, socket) do
-    tracking = params |> Map.get("tracking_number", "") |> String.trim()
-    attrs = %{tracking_number: blank_to_nil(tracking)}
-
-    {:noreply,
-     act(socket, id, "Marked shipped", fn order ->
-       Order.mark_shipped(order, attrs, context: %{event_source: :admin})
-     end)}
   end
 
   def handle_event("create_shipment", %{"id" => id}, socket) do
@@ -51,20 +41,6 @@ defmodule KirbsWeb.OrdersLive.Shipping do
   defp error_text(:no_shipment), do: "no Montonio shipment yet"
   defp error_text(error), do: inspect(error)
 
-  defp act(socket, id, success, fun) do
-    with {:ok, order} <- Ash.get(Order, id),
-         {:ok, order} <- fun.(order) do
-      socket
-      |> put_flash(:info, "#{order.reference}: #{success}")
-      |> stream_delete(:orders, order)
-    else
-      {:error, error} -> put_flash(socket, :error, "Failed: " <> Exception.message(error))
-    end
-  end
-
-  defp blank_to_nil(""), do: nil
-  defp blank_to_nil(value), do: value
-
   defp format_time(nil), do: "-"
 
   defp format_time(%DateTime{} = dt) do
@@ -76,7 +52,7 @@ defmodule KirbsWeb.OrdersLive.Shipping do
     <div class="bg-base-300 min-h-screen">
       <div class="max-w-4xl mx-auto p-6">
         <div class="flex items-center justify-between mb-6">
-          <h1 class="text-3xl font-bold">Manual postage</h1>
+          <h1 class="text-3xl font-bold">To ship</h1>
           <.link navigate={~p"/orders"} id="to-orders" class="btn btn-outline btn-sm">
             All orders
           </.link>
@@ -173,23 +149,6 @@ defmodule KirbsWeb.OrdersLive.Shipping do
               <ul class="mt-2 text-sm list-disc pl-5">
                 <li :for={oi <- order.order_items}>{oi.title}</li>
               </ul>
-
-              <div class="card-actions mt-4">
-                <form
-                  id={"ship-form-#{order.id}"}
-                  phx-submit="ship"
-                  class="flex flex-wrap items-center gap-2"
-                >
-                  <input type="hidden" name="id" value={order.id} />
-                  <input
-                    type="text"
-                    name="ship[tracking_number]"
-                    placeholder="Tracking number (optional)"
-                    class="input input-bordered input-sm w-64"
-                  />
-                  <button type="submit" class="btn btn-primary btn-sm">Mark shipped</button>
-                </form>
-              </div>
             </div>
           </div>
         </div>

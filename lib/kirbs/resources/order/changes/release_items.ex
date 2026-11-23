@@ -1,7 +1,7 @@
 defmodule Kirbs.Resources.Order.Changes.ReleaseItems do
   @moduledoc """
-  `Order.cancel`: makes the order's items available again, but only those still held with
-  this order's deadline (a newer buyer's reservation is never touched).
+  `Order.cancel` / `Order.expire`: makes the order's items available again, but only those still
+  held with their deadline in this order (a newer buyer's reservation is never touched).
   """
   use Ash.Resource.Change
 
@@ -15,7 +15,7 @@ defmodule Kirbs.Resources.Order.Changes.ReleaseItems do
 
       Enum.reduce_while(order.order_items, {:ok, order}, fn order_item, acc ->
         with {:ok, item} <- Item.get(order_item.item_id),
-             {:ok, _} <- Item.release_reservation(item, held_until) do
+             {:ok, _} <- Item.release_reservation(item, order_item.held_until || held_until) do
           {:cont, acc}
         else
           {:error, error} -> {:halt, {:error, error}}

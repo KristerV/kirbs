@@ -1,12 +1,14 @@
 defmodule Kirbs.Services.Orders.ExpireReservations do
   @moduledoc """
-  Cancels unpaid orders whose hold ran out and releases their items, then sweeps any
-  orphaned expired item reservations (reserved items without a live order).
+  Drops run-out items from carts (`PruneCart`; a cart whose items all ran out expires), cancels
+  submitted but unpaid orders whose payment hold ran out and releases their items, then sweeps
+  any orphaned expired item reservations (reserved items without a live order).
   """
 
   require Logger
 
   alias Kirbs.Resources.{Item, Order}
+  alias Kirbs.Services.Orders.PruneCart
 
   def run do
     with {:ok, orders} <- Order.list_expired(),
@@ -19,7 +21,7 @@ defmodule Kirbs.Services.Orders.ExpireReservations do
 
   defp cancel_all(orders) do
     Enum.reduce_while(orders, {:ok, 0}, fn order, {:ok, count} ->
-      case Order.expire(order) do
+      case expire(order) do
         {:ok, _} ->
           {:cont, {:ok, count + 1}}
 
@@ -30,6 +32,9 @@ defmodule Kirbs.Services.Orders.ExpireReservations do
       end
     end)
   end
+
+  defp expire(%Order{status: :pending} = cart), do: PruneCart.run(cart)
+  defp expire(order), do: Order.expire(order)
 
   defp release_all(items) do
     Enum.reduce_while(items, {:ok, 0}, fn item, {:ok, count} ->

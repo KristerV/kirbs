@@ -110,7 +110,7 @@ defmodule KirbsWeb.OrdersLive.Index do
         <div class="flex items-center justify-between mb-6">
           <h1 class="text-3xl font-bold">Orders</h1>
           <.link navigate={~p"/orders/shipping"} id="to-shipping" class="btn btn-outline btn-sm">
-            Manual postage
+            To ship
           </.link>
         </div>
 

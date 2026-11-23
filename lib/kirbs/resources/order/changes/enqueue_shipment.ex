@@ -2,7 +2,7 @@ defmodule Kirbs.Resources.Order.Changes.EnqueueShipment do
   @moduledoc """
   After `mark_paid`: enqueues `Kirbs.Jobs.CreateMontonioShipmentJob` for Montonio-paid parcel
   machine orders (only when Montonio is configured). Own pickup and manually paid orders are
-  handled by hand on `/orders/shipping`.
+  have no automatic shipment.
   """
   use Ash.Resource.Change
 
