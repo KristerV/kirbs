@@ -5,6 +5,12 @@ defmodule KirbsWeb.PageController do
     render(conn, :home)
   end
 
+  def sell_redirect(conn, _params) do
+    conn
+    |> put_status(301)
+    |> redirect(to: ~p"/saada")
+  end
+
   def serve_upload(conn, %{"filename" => filename}) do
     upload_dir = Application.get_env(:kirbs, :image_upload_dir)
     file_path = Path.join(upload_dir, filename)

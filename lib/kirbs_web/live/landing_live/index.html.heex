@@ -322,6 +322,44 @@
       font-weight: 700;
   }
 
+  .expectation-notice {
+      background: linear-gradient(135deg, #E8553F, #F48A63);
+      color: white;
+      padding: 50px 40px;
+      border-radius: 30px;
+      box-shadow: 0 20px 50px rgba(232, 85, 63, 0.2);
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 60px;
+  }
+
+  .expectation-notice::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      right: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+  }
+
+  .expectation-notice h3 {
+      color: white;
+      font-size: 1.8em;
+      margin-bottom: 25px;
+      text-align: center;
+      position: relative;
+      font-weight: 700;
+  }
+
+  .expectation-notice p {
+      position: relative;
+      max-width: 600px;
+      margin: 0 auto;
+      font-size: 1.15em;
+      line-height: 1.8;
+  }
+
   .startup-notice {
       background: linear-gradient(135deg, #f8f9fa, #fff);
       border-left: 5px solid #FF7F3F;
@@ -472,6 +510,9 @@
       .landing-steps { grid-template-columns: 1fr; }
       .container { padding: 0 15px; }
       .guide { padding: 30px 25px; }
+      .expectation-notice { padding: 30px 25px; }
+      .expectation-notice h3 { font-size: 1.5em; }
+      .expectation-notice p { font-size: 1.05em; }
       .sorting-boxes { flex-direction: column; }
       .guide li { padding-left: 70px; font-size: 1.1em; }
       .guide li::before { width: 35px; height: 35px; left: 15px; }
@@ -505,7 +546,7 @@
   <nav style={"padding: 1rem 0; position: absolute; top: #{if @show_holiday_notice, do: "54px", else: "0"}; left: 0; right: 0; z-index: 10;"}>
     <div class="container" style="display: flex; gap: 1.5rem; justify-content: flex-end;">
       <a
-        href="/muuda"
+        href="/saada"
         style="color: #FF7F3F; text-decoration: none; font-weight: bold; transition: opacity 0.2s;"
       >
         Avaleht
@@ -646,6 +687,16 @@
       </p>
     </div>
 
+    <div id="expectation-notice" class="expectation-notice">
+      <h3>⏳ Enne kui saadad</h3>
+      <p>
+        Teenuse mõte on, et saad riided kiiresti eest ära ja loodetavasti teenid müügist veel ka tulu.
+        See ei ole aga viis kiiresti raha teenida. Tegu on pereettevõttega ja meil läheb aega, enne kui
+        su riided on sorteeritud ja poodi üles pandud. Kui sul on müügiga kiire ja asjad ei ole sul
+        endal ees, siis on palju tulusam ise riided müüki panna. See on täisteenus rahuliku tempoga.
+      </p>
+    </div>
+
     <section class="section">
       <h2>Tingimused</h2>
       <div style="background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(255, 127, 63, 0.1); border-left: 4px solid #FF7F3F;">
@@ -658,7 +709,7 @@
           </li>
           <li>Me ei saada sulle riideid tagasi, sa ei pea nendega rohkem tegelema</li>
           <li>
-            Kui saatsid kogemata vale asja, võime eseme tagasi saata, juhul kui see veel alles on
+            Riiete sorteerimine, pildistamine ja müüki lisamine võtab meilt aega, seega me riideid reeglina ei tagasta, isegi kui seda palud. Erandi üle otsustame meie.
           </li>
           <li>Esemete hinna määrame meie ja kui müüdud ei saa, langetame seda jooksvalt</li>
           <li>

@@ -42,7 +42,7 @@ defmodule KirbsWeb.AboutLive.Index do
               ja sa saad oma osa, kui ese on müüdud.
             </p>
             <.link
-              navigate={~p"/muuda"}
+              navigate={~p"/saada"}
               id="about-sell-link"
               class="mt-4 inline-block rounded-full border border-orange-300 px-4 py-1.5 text-sm font-semibold text-orange-600 transition hover:bg-orange-50"
             >

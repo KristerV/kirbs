@@ -39,7 +39,7 @@ defmodule KirbsWeb.ShopEndpointsTest do
       body = response(conn, 200)
 
       assert get_resp_header(conn, "content-type") |> hd() =~ "application/xml"
-      assert body =~ "/muuda</loc>"
+      assert body =~ "/saada</loc>"
       assert body =~ "/k/puksid-luhikesed/puksid</loc>"
       refute body =~ "/k/lapsed"
       refute body =~ "/k/naised"

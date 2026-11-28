@@ -386,8 +386,8 @@ defmodule KirbsWeb.ShopLiveTest do
   end
 
   describe "sell page" do
-    test "the old landing lives at /muuda", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/muuda")
+    test "the old landing lives at /saada", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/saada")
       assert html =~ "Käed Vabad Kirbukas"
     end
   end

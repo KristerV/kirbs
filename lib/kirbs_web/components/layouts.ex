@@ -72,7 +72,7 @@ defmodule KirbsWeb.Layouts do
               Kuidas see töötab
             </.link>
             <.link
-              navigate={~p"/muuda"}
+              navigate={~p"/saada"}
               id="nav-sell"
               class="whitespace-nowrap rounded-full bg-orange-500 px-4 py-1.5 text-white shadow-sm shadow-orange-500/30 transition hover:bg-orange-600"
             >
@@ -94,7 +94,7 @@ defmodule KirbsWeb.Layouts do
             &middot; kvaliteetsed kasutatud lasteriided uue elu ootel
           </p>
           <div class="flex flex-wrap gap-4">
-            <.link navigate={~p"/muuda"} class="transition-colors hover:text-orange-600">
+            <.link navigate={~p"/saada"} class="transition-colors hover:text-orange-600">
               Müü oma riided
             </.link>
             <.link navigate={~p"/meist"} class="transition-colors hover:text-orange-600">

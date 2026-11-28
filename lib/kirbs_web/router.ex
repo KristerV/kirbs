@@ -58,7 +58,7 @@ defmodule KirbsWeb.Router do
       live "/ostukorv", ShopLive.Cart, :show
       live "/checkout", ShopLive.Checkout, :show
       live "/order/:token", ShopLive.Order, :show
-      live "/muuda", LandingLive.Index, :index
+      live "/saada", LandingLive.Index, :index
       live "/meist", AboutLive.Index, :index
       live "/uudised", BlogLive.Index, :index
       live "/tingimused", LegalLive.Terms, :show
@@ -97,6 +97,7 @@ defmodule KirbsWeb.Router do
     get "/img/:width/:id", ImageController, :show
     get "/sitemap.xml", SeoController, :sitemap
     get "/robots.txt", SeoController, :robots
+    get "/muuda", PageController, :sell_redirect
   end
 
   scope "/", KirbsWeb do

@@ -37,7 +37,7 @@ defmodule KirbsWeb.SeoController do
     tree = CategoryTree.build(Category.list_all!())
     items = Item.list_for_sitemap!()
 
-    static = Enum.map([~p"/", ~p"/muuda", ~p"/uudised"], &{&1, nil})
+    static = Enum.map([~p"/", ~p"/saada", ~p"/uudised"], &{&1, nil})
 
     categories =
       tree.by_id
