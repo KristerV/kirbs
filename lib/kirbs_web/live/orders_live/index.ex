@@ -1,12 +1,15 @@
 defmodule KirbsWeb.OrdersLive.Index do
-  @moduledoc "Admin: all shop orders, newest first, with manual \"mark paid\" and cancel."
+  @moduledoc """
+  Admin: all shop orders, newest first, with manual "mark paid" and cancel. The `to_ship` filter
+  is the postage queue (paid, oldest first); each order is then processed on `OrdersLive.Show`.
+  """
   use KirbsWeb, :live_view
 
   alias Kirbs.Resources.Order
   alias Kirbs.Shipping.Rates
   alias KirbsWeb.Shop.Labels
 
-  @filters ~w(all awaiting_payment paid shipped cancelled)
+  @filters ~w(all to_ship awaiting_payment paid shipped cancelled)
 
   def mount(_params, _session, socket) do
     {:ok,
@@ -18,7 +21,7 @@ defmodule KirbsWeb.OrdersLive.Index do
 
   def handle_params(params, _uri, socket) do
     filter = if params["filter"] in @filters, do: params["filter"], else: "all"
-    orders = Order.list_recent!() |> Enum.filter(&matches?(&1, filter))
+    orders = list_orders(filter)
 
     {:noreply,
      socket
@@ -76,6 +79,9 @@ defmodule KirbsWeb.OrdersLive.Index do
     end
   end
 
+  defp list_orders("to_ship"), do: Order.list_to_ship!()
+  defp list_orders(filter), do: Order.list_recent!() |> Enum.filter(&matches?(&1, filter))
+
   defp matches?(_order, "all"), do: true
   defp matches?(order, "awaiting_payment"), do: order.status in [:pending, :reserved]
   defp matches?(order, "paid"), do: order.status in [:paid, :delivered]
@@ -96,6 +102,7 @@ defmodule KirbsWeb.OrdersLive.Index do
   end
 
   defp filter_label("all"), do: "All"
+  defp filter_label("to_ship"), do: "To ship"
   defp filter_label("awaiting_payment"), do: "Awaiting payment"
   defp filter_label("paid"), do: "Paid"
   defp filter_label("shipped"), do: "Shipped"
@@ -107,12 +114,7 @@ defmodule KirbsWeb.OrdersLive.Index do
     ~H"""
     <div class="bg-base-300 min-h-screen">
       <div class="max-w-6xl mx-auto p-6">
-        <div class="flex items-center justify-between mb-6">
-          <h1 class="text-3xl font-bold">Orders</h1>
-          <.link navigate={~p"/orders/shipping"} id="to-shipping" class="btn btn-outline btn-sm">
-            To ship
-          </.link>
-        </div>
+        <h1 class="text-3xl font-bold mb-6">Orders</h1>
 
         <div role="tablist" id="order-filters" class="tabs tabs-boxed mb-4 w-fit">
           <.link

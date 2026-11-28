@@ -285,17 +285,17 @@ defmodule Kirbs.Montonio.OrderFlowTest do
       assert conn |> pay_webhook(order, "PAID") |> response(200)
       {:error, _} = CreateMontonioShipment.run(order.id)
 
-      {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/shipping")
-      assert has_element?(view, "#shipment-error-#{order.id}")
+      {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
+      assert has_element?(view, "#shipment-error")
 
       stub_shipments(self())
-      view |> element("#create-shipment-#{order.id}") |> render_click()
-      refute has_element?(view, "#shipment-error-#{order.id}")
-      assert has_element?(view, "#shipment-status-#{order.id}", "pending")
-      refute has_element?(view, "#download-label-#{order.id}")
+      view |> element("#create-shipment") |> render_click()
+      refute has_element?(view, "#shipment-error")
+      assert has_element?(view, "#shipment-status", "pending")
+      refute has_element?(view, "#download-label")
 
-      view |> element("#fetch-label-#{order.id}") |> render_click()
-      assert has_element?(view, "#download-label-#{order.id}[href='https://labels/lf-1.pdf']")
+      view |> element("#fetch-label") |> render_click()
+      assert has_element?(view, "#download-label[href='https://labels/lf-1.pdf']")
     end
 
     test "cancel / refund marks a paid order refunded", %{conn: conn} do

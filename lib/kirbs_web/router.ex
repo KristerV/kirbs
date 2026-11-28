@@ -84,7 +84,6 @@ defmodule KirbsWeb.Router do
       live "/clients/:id", ClientLive.Show, :show
       live "/payouts", PayoutLive.Index, :index
       live "/orders", OrdersLive.Index, :index
-      live "/orders/shipping", OrdersLive.Shipping, :index
       live "/orders/:id", OrdersLive.Show, :show
       live "/warehouse-sales", WarehouseSalesLive.Index, :index
       live "/accounting", AccountingLive.Index, :index

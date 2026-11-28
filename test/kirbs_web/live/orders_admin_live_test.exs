@@ -42,7 +42,6 @@ defmodule KirbsWeb.OrdersAdminLiveTest do
 
   test "requires login", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/orders")
-    assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/orders/shipping")
   end
 
   describe "orders list" do
@@ -73,15 +72,14 @@ defmodule KirbsWeb.OrdersAdminLiveTest do
     end
   end
 
-  describe "manual postage" do
-    test "only paid orders are listed, with no manual mark shipped", %{conn: conn, order: order} do
-      {:ok, view, _html} = live(admin_conn(conn), ~p"/orders/shipping")
+  describe "to ship filter" do
+    test "only paid orders are listed", %{conn: conn, order: order} do
+      {:ok, view, _html} = live(admin_conn(conn), ~p"/orders?filter=to_ship")
       refute has_element?(view, "#orders-#{order.id}")
 
       {:ok, _} = Order.mark_paid(order)
-      {:ok, view, _html} = live(admin_conn(conn), ~p"/orders/shipping")
+      {:ok, view, _html} = live(admin_conn(conn), ~p"/orders?filter=to_ship")
       assert has_element?(view, "#orders-#{order.id}", "Tasku Pickup")
-      refute has_element?(view, "#ship-form-#{order.id}")
     end
   end
 end

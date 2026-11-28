@@ -20,7 +20,7 @@ defmodule KirbsWeb.OrdersShowLiveTest do
         pickup_point_id: "dpd-tartu-tasku"
       })
 
-    %{order: order}
+    %{order: order, item: item}
   end
 
   defp admin_conn(conn) do
@@ -67,6 +67,38 @@ defmodule KirbsWeb.OrdersShowLiveTest do
 
     assert [%{kind: :status_changed}, %{kind: :manual_note, source: :admin}] =
              OrderEvent.list_for_order!(order.id)
+  end
+
+  test "shows items with bag and next step", %{conn: conn, order: order, item: item} do
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+
+    [oi] = Order.get!(order.id).order_items
+    assert has_element?(view, "#order-item-#{oi.id}", oi.title)
+    assert has_element?(view, "#bag-#{oi.id}", "bag #")
+    assert has_element?(view, "#next-step[data-step=payment]")
+    refute has_element?(view, "#pack-#{oi.id}")
+    assert item.id == oi.item_id
+  end
+
+  test "mark paid, then pack items with the checklist", %{conn: conn, order: order} do
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+    view |> element("#mark-paid") |> render_click()
+
+    assert has_element?(view, "#order-status", "paid")
+    assert has_element?(view, "#next-step[data-step=pack]")
+
+    [oi] = Order.get!(order.id).order_items
+    view |> element("#pack-#{oi.id}") |> render_click()
+
+    assert has_element?(view, "#order-item-#{oi.id}[data-packed=true]")
+    assert has_element?(view, "#packed-count", "1/1")
+    refute has_element?(view, "#next-step[data-step=pack]")
+    assert has_element?(view, "#order-timeline [data-kind=packing]")
+    assert Ash.get!(Kirbs.Resources.OrderItem, oi.id).packed_at
+
+    view |> element("#pack-#{oi.id}") |> render_click()
+    assert has_element?(view, "#order-item-#{oi.id}[data-packed=false]")
+    assert has_element?(view, "#next-step[data-step=pack]")
   end
 
   test "unknown order redirects back", %{conn: conn} do

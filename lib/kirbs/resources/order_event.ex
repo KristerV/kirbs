@@ -80,6 +80,7 @@ defmodule Kirbs.Resources.OrderEvent do
                     :label_created,
                     :status_changed,
                     :refund_recorded,
+                    :packing,
                     :manual_note,
                     :error
                   ]
