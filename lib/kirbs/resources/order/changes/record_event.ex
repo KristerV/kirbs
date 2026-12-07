@@ -44,6 +44,11 @@ defmodule Kirbs.Resources.Order.Changes.RecordEvent do
   defp resolve(:paid, o),
     do: "Paid (#{o.payment_method}, #{o.amount_paid_cents || o.total_cents} cents)"
 
+  defp resolve(:in_person, %{montonio_shipment_id: nil}), do: "Delivered in person"
+
+  defp resolve(:in_person, o),
+    do: "Delivered in person (Montonio shipment #{o.montonio_shipment_id} unused)"
+
   defp resolve(:cancelled, o), do: "Cancelled: #{o.cancel_reason}"
   defp resolve(:cancel_reason, o), do: o.cancel_reason
   defp resolve(value, _order), do: value

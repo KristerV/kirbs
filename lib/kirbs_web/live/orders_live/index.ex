@@ -175,6 +175,12 @@ defmodule KirbsWeb.OrdersLive.Index do
                   <td class="text-right font-bold">{Labels.cents(order.total_cents)}</td>
                   <td>
                     <span class={["badge", badge_class(order.status)]}>{order.status}</span>
+                    <span
+                      :if={order.fulfillment == :in_person}
+                      class="badge badge-ghost badge-sm ml-1"
+                    >
+                      in person
+                    </span>
                     <div
                       :if={order.status in [:pending, :reserved]}
                       class="text-xs text-base-content/60 mt-1"

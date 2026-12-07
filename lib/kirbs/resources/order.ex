@@ -51,6 +51,7 @@ defmodule Kirbs.Resources.Order do
     define :mark_paid, args: []
     define :mark_shipped
     define :mark_delivered, args: []
+    define :deliver_in_person, args: []
     define :cancel
     define :expire
   end
@@ -268,9 +269,25 @@ defmodule Kirbs.Resources.Order do
       validate attribute_equals(:status, :paid), message: "tellimus ei ole tasutud"
 
       change set_attribute(:status, :shipped)
+      change set_attribute(:fulfillment, :carrier)
       change set_attribute(:shipped_at, &DateTime.utc_now/0)
       change {Changes.RecordEvent, kind: :status_changed, summary: "Order shipped"}
       change {Changes.EnqueueEmail, kind: :shipped}
+    end
+
+    # Admin handed the items to the buyer, no carrier: done right away, no "on the way" email.
+    # Shipping stays charged; an already created Montonio label is noted as unused.
+    update :deliver_in_person do
+      require_atomic? false
+      accept []
+
+      validate attribute_equals(:status, :paid), message: "tellimus ei ole tasutud"
+
+      change set_attribute(:status, :delivered)
+      change set_attribute(:fulfillment, :in_person)
+      change set_attribute(:shipped_at, &DateTime.utc_now/0)
+      change set_attribute(:delivered_at, &DateTime.utc_now/0)
+      change {Changes.RecordEvent, kind: :status_changed, summary: :in_person}
     end
 
     update :mark_delivered do
@@ -396,6 +413,12 @@ defmodule Kirbs.Resources.Order do
     attribute :delivered_at, :utc_datetime_usec
     attribute :cancelled_at, :utc_datetime_usec
     attribute :cancel_reason, :string
+
+    # How the order actually reached the buyer (nil until it left our hands). delivery_method
+    # stays what the buyer chose at checkout.
+    attribute :fulfillment, :atom do
+      constraints one_of: [:carrier, :in_person]
+    end
 
     attribute :tracking_number, :string
     attribute :tracking_url, :string

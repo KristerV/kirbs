@@ -21,6 +21,7 @@ defmodule KirbsWeb.OrdersLive.Show do
          |> assign(:page_title, "Order #{order.reference}")
          |> assign_order(order)
          |> assign(:note_form, note_form())
+         |> assign(:ship_form, ship_form())
          |> assign_events()}
 
       _ ->
@@ -81,6 +82,23 @@ defmodule KirbsWeb.OrdersLive.Show do
     {:noreply, after_action(socket, result, "Label ready")}
   end
 
+  def handle_event("mark_shipped", %{"ship" => %{"tracking_number" => tracking}}, socket) do
+    tracking = if String.trim(tracking) == "", do: nil, else: String.trim(tracking)
+
+    result =
+      Order.mark_shipped(socket.assigns.order, %{tracking_number: tracking},
+        context: %{event_source: :admin}
+      )
+
+    {:noreply,
+     socket |> assign(:ship_form, ship_form()) |> after_action(result, "Marked as shipped")}
+  end
+
+  def handle_event("deliver_in_person", _params, socket) do
+    result = Order.deliver_in_person(socket.assigns.order, context: %{event_source: :admin})
+    {:noreply, after_action(socket, result, "Delivered in person")}
+  end
+
   def handle_event("add_note", %{"note" => %{"summary" => summary}}, socket) do
     summary = String.trim(summary)
 
@@ -124,6 +142,7 @@ defmodule KirbsWeb.OrdersLive.Show do
   end
 
   defp note_form, do: to_form(%{"summary" => ""}, as: :note)
+  defp ship_form, do: to_form(%{"tracking_number" => ""}, as: :ship)
 
   defp assign_events(socket) do
     assign(socket, :events, OrderEvent.list_for_order!(socket.assigns.order.id))
@@ -135,6 +154,13 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   defp bag_number(%{bag: %{number: number}}), do: number
   defp bag_number(_item), do: nil
+
+  defp deliver_in_person_confirm(%{montonio_shipment_id: nil} = order),
+    do: "Mark #{order.reference} as delivered in person? No email is sent."
+
+  defp deliver_in_person_confirm(order),
+    do:
+      "Mark #{order.reference} as delivered in person? No email is sent. Montonio shipment #{order.montonio_shipment_id} stays unused: cancel it in the Montonio partner system if needed."
 
   defp all_packed?(order), do: Enum.all?(order.order_items, & &1.packed_at)
 
@@ -156,7 +182,8 @@ defmodule KirbsWeb.OrdersLive.Show do
          "Find each item in its bag (sorted by bag number below) and tick it off as it goes in the parcel."}
 
       not montonio?(order) ->
-        {:ship, "Ship the parcel", "Not a Montonio order: create the label by hand."}
+        {:ship, "Ship the parcel",
+         "Not a Montonio order: create the label by hand, then mark it shipped."}
 
       is_nil(order.montonio_shipment_id) ->
         {:shipment, "Create the Montonio shipment",
@@ -173,6 +200,9 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   defp next_step(%{status: :shipped}),
     do: {:transit, "In transit", "Waiting for the buyer to pick it up."}
+
+  defp next_step(%{status: :delivered, fulfillment: :in_person}),
+    do: {:done, "Done", "Delivered to the buyer in person."}
 
   defp next_step(%{status: :delivered}), do: {:done, "Done", "Delivered to the buyer."}
 
@@ -195,6 +225,14 @@ defmodule KirbsWeb.OrdersLive.Show do
     {:shipped, "Shipped"},
     {:delivered, "Delivered"}
   ]
+
+  defp progress(%{fulfillment: :in_person} = order) do
+    [
+      {:paid, "Paid", true},
+      {:packed, "Packed", all_packed?(order)},
+      {:delivered, "Delivered in person", true}
+    ]
+  end
 
   defp progress(order) do
     reached = %{
@@ -258,6 +296,13 @@ defmodule KirbsWeb.OrdersLive.Show do
               Order <span class="font-mono" id="order-reference">{@order.reference}</span>
               <span id="order-status" class={["badge badge-lg ml-2", badge_class(@order.status)]}>
                 {@order.status}
+              </span>
+              <span
+                :if={@order.fulfillment == :in_person}
+                id="order-fulfillment"
+                class="badge badge-lg badge-ghost ml-1"
+              >
+                in person
               </span>
             </h1>
             <p class="text-sm text-base-content/60 mt-1">
@@ -466,6 +511,44 @@ defmodule KirbsWeb.OrdersLive.Show do
                       <.icon name="hero-printer" class="w-4 h-4" /> Open label
                     </a>
                   </div>
+                </div>
+
+                <div
+                  :if={@order.status == :paid}
+                  id="manual-fulfillment"
+                  class="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-base-200 pt-3"
+                >
+                  <.form
+                    for={@ship_form}
+                    id="mark-shipped-form"
+                    phx-submit="mark_shipped"
+                    class="flex items-end gap-2"
+                  >
+                    <.input
+                      field={@ship_form[:tracking_number]}
+                      type="text"
+                      placeholder="Tracking number (optional)"
+                      class="input input-bordered input-sm w-56"
+                    />
+                    <button
+                      id="mark-shipped"
+                      type="submit"
+                      phx-disable-with="Saving…"
+                      data-confirm={"Mark #{@order.reference} shipped? The buyer gets an \"on the way\" email."}
+                      class="btn btn-outline btn-sm mb-2"
+                    >
+                      <.icon name="hero-truck" class="w-4 h-4" /> Mark shipped
+                    </button>
+                  </.form>
+                  <button
+                    id="deliver-in-person"
+                    phx-click="deliver_in_person"
+                    phx-disable-with="Saving…"
+                    data-confirm={deliver_in_person_confirm(@order)}
+                    class="btn btn-outline btn-sm mb-2"
+                  >
+                    <.icon name="hero-hand-raised" class="w-4 h-4" /> Delivered in person
+                  </button>
                 </div>
               </div>
             </div>

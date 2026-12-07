@@ -1,5 +1,6 @@
 defmodule KirbsWeb.OrdersShowLiveTest do
   use KirbsWeb.ConnCase
+  use Oban.Testing, repo: Kirbs.Repo
 
   import Phoenix.LiveViewTest
   import Kirbs.ShopFixtures
@@ -99,6 +100,37 @@ defmodule KirbsWeb.OrdersShowLiveTest do
     view |> element("#pack-#{oi.id}") |> render_click()
     assert has_element?(view, "#order-item-#{oi.id}[data-packed=false]")
     assert has_element?(view, "#next-step[data-step=pack]")
+  end
+
+  test "mark shipped by hand with a tracking number", %{conn: conn, order: order} do
+    {:ok, _} = Order.mark_paid(order)
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+
+    view |> form("#mark-shipped-form", ship: %{tracking_number: "CC9EE"}) |> render_submit()
+
+    assert has_element?(view, "#order-status", "shipped")
+    refute has_element?(view, "#manual-fulfillment")
+    assert %{fulfillment: :carrier, tracking_number: "CC9EE"} = Order.get!(order.id)
+    assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+  end
+
+  test "delivered in person finishes the order without an email", %{conn: conn, order: order} do
+    {:ok, _} = Order.mark_paid(order)
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+
+    view |> element("#deliver-in-person") |> render_click()
+
+    assert has_element?(view, "#order-status", "delivered")
+    assert has_element?(view, "#order-fulfillment")
+    assert has_element?(view, "#next-step[data-step=done]")
+    assert has_element?(view, "#progress-delivered")
+    refute has_element?(view, "#progress-shipped")
+    assert has_element?(view, "#order-timeline [data-kind=status_changed]", "Delivered in person")
+
+    assert %{status: :delivered, fulfillment: :in_person, delivered_at: %DateTime{}} =
+             Order.get!(order.id)
+
+    refute_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
   end
 
   test "unknown order redirects back", %{conn: conn} do

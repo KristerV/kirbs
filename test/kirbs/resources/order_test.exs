@@ -156,9 +156,22 @@ defmodule Kirbs.Resources.OrderTest do
       {:ok, order} = Order.mark_paid(order)
       assert {:ok, order} = Order.mark_shipped(order, %{tracking_number: "CC123EE"})
       assert order.status == :shipped
+      assert order.fulfillment == :carrier
       assert order.tracking_number == "CC123EE"
       assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
       assert {:ok, %{status: :delivered}} = Order.mark_delivered(order)
+    end
+
+    test "deliver in person: straight to delivered, no shipped email", %{order: order} do
+      assert {:error, _} = Order.deliver_in_person(order)
+      {:ok, order} = Order.mark_paid(order)
+
+      assert {:ok, order} = Order.deliver_in_person(order)
+      assert order.status == :delivered
+      assert order.fulfillment == :in_person
+      assert order.shipped_at && order.delivered_at
+      refute_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+      assert {:error, _} = Order.deliver_in_person(order)
     end
 
     test "unpaid orders cannot be shipped", %{order: order} do
