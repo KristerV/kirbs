@@ -258,6 +258,8 @@ defmodule Kirbs.Resources.Order do
       change {Changes.RecordEvent, kind: :payment_paid, summary: :paid}
 
       change {Changes.EnqueueEmail, kind: :paid}
+      change {Changes.EnqueueEmail, kind: :new_order}
+      change Changes.EnqueueDiscordNotice
       change Changes.TrackPaid
       change Changes.EnqueueShipment
     end

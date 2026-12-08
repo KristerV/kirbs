@@ -139,6 +139,8 @@ defmodule Kirbs.Resources.OrderTest do
       assert sold.sold_at
 
       assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "paid"})
+      assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "new_order"})
+      assert_enqueued(worker: Kirbs.Jobs.NotifyDiscordJob, args: %{order_id: order.id})
     end
 
     test "cannot be paid twice", %{order: order} do

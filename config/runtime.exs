@@ -7,6 +7,9 @@ import Config
 # any compile-time configuration in here, as it won't be applied.
 # The block below contains prod specific runtime configuration.
 
+# Discord webhook for new paid orders (no-op when unset)
+config :kirbs, :discord, webhook_url: System.get_env("DISCORD_WEBHOOK_URL")
+
 # Image upload directory for all environments
 config :kirbs,
   image_upload_dir: System.get_env("IMAGE_UPLOAD_DIR") || "/tmp/kirbs_uploads"
@@ -138,21 +141,19 @@ if config_env() == :prod do
   #
   # Check `Plug.SSL` for all available options in `force_ssl`.
 
-  # ## Configuring the mailer
-  #
-  # In production you need to configure the mailer to use a different adapter.
-  # Here is an example configuration for Mailgun:
-  #
-  #     config :kirbs, Kirbs.Mailer,
-  #       adapter: Swoosh.Adapters.Mailgun,
-  #       api_key: System.get_env("MAILGUN_API_KEY"),
-  #       domain: System.get_env("MAILGUN_DOMAIN")
-  #
-  # Most non-SMTP adapters require an API client. Swoosh supports Req, Hackney,
-  # and Finch out-of-the-box. This configuration is typically done at
-  # compile-time in your config/prod.exs:
-  #
-  #     config :swoosh, :api_client, Swoosh.ApiClient.Req
-  #
-  # See https://hexdocs.pm/swoosh/Swoosh.html#module-installation for details.
+  config :kirbs, :shop_mail,
+    from: {"Kirbs", System.get_env("MAIL_FROM") || "no-reply@kirbs.ee"},
+    staff_to: {"Mara", "mara.viirsaar@gmail.com"}
+
+  # Mailgun EU region. Until MAILGUN_API_KEY is set, emails are only logged, not delivered
+  # (the Local adapter's mailbox isn't running in prod, so it would crash every send).
+  if mailgun_api_key = System.get_env("MAILGUN_API_KEY") do
+    config :kirbs, Kirbs.Mailer,
+      adapter: Swoosh.Adapters.Mailgun,
+      api_key: mailgun_api_key,
+      domain: System.get_env("MAILGUN_DOMAIN") || "kirbs.ee",
+      base_url: "https://api.eu.mailgun.net/v3"
+  else
+    config :kirbs, Kirbs.Mailer, adapter: Swoosh.Adapters.Logger, level: :info
+  end
 end

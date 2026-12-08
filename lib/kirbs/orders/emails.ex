@@ -1,10 +1,10 @@
 defmodule Kirbs.Orders.Emails do
   @moduledoc """
-  Builds the transactional order emails (Swoosh, Estonian): `paid` and `shipped`. Delivery goes through
-  `Kirbs.Services.Orders.SendOrderEmail`.
+  Builds the transactional order emails (Swoosh, Estonian): `paid` and `shipped` to the buyer,
+  `new_order` to staff. Delivery goes through `Kirbs.Services.Orders.SendOrderEmail`.
 
-  Sender: `config :kirbs, :shop_mail, from: {"Kirbs", "kirbs@krister.ee"}`
-  (TODO(owner): set the real sender address on a verified domain).
+  Sender: `config :kirbs, :shop_mail, from: {"Kirbs", "no-reply@kirbs.ee"}` (set from
+  `MAIL_FROM` / `MAILGUN_DOMAIN` in runtime.exs). Staff recipient: `:shop_mail, :staff_to`.
   """
   import Swoosh.Email
 
@@ -12,24 +12,47 @@ defmodule Kirbs.Orders.Emails do
   alias KirbsWeb.Shop.Labels
 
   def build(:paid, order),
-    do: base(order, "Kirbs: tellimus #{order.reference} on tasutud", paid_text(order))
+    do: base(buyer(order), "Kirbs: tellimus #{order.reference} on tasutud", paid_text(order))
 
   def build(:shipped, order),
-    do: base(order, "Kirbs: tellimus #{order.reference} on teel", shipped_text(order))
+    do: base(buyer(order), "Kirbs: tellimus #{order.reference} on teel", shipped_text(order))
 
-  defp base(order, subject, text) do
+  def build(:new_order, order) do
+    subject = "Uus tellimus #{order.reference} – #{Labels.cents(order.total_cents)}"
+
+    base(setting(:staff_to, {"Mara", "mara.viirsaar@gmail.com"}), subject, new_order_text(order))
+    |> reply_to({order.buyer_name, order.buyer_email})
+  end
+
+  defp buyer(order), do: {order.buyer_name, order.buyer_email}
+
+  defp base(recipient, subject, text) do
     new()
-    |> to({order.buyer_name, order.buyer_email})
-    |> from(from())
+    |> to(recipient)
+    |> from(setting(:from, {"Kirbs", "no-reply@kirbs.ee"}))
     |> subject(subject)
     |> text_body(text)
     |> html_body(html(text))
   end
 
-  defp from do
+  defp setting(key, default) do
     :kirbs
     |> Application.get_env(:shop_mail, [])
-    |> Keyword.get(:from, {"Kirbs", "kirbs@krister.ee"})
+    |> Keyword.get(key, default)
+  end
+
+  defp new_order_text(order) do
+    """
+    Uus tasutud tellimus #{order.reference}!
+
+    #{items_block(order)}
+    #{delivery_line(order)}
+    Kokku: #{Labels.cents(order.total_cents)}
+
+    Ostja: #{order.buyer_name}, #{order.buyer_email}, #{order.buyer_phone}
+
+    Tellimus: #{admin_order_url(order)}
+    """
   end
 
   defp paid_text(order) do
@@ -84,6 +107,9 @@ defmodule Kirbs.Orders.Emails do
   defp shipping(order), do: Labels.cents(order.shipping_cents)
 
   defp order_url(order), do: KirbsWeb.Endpoint.url() <> "/order/#{order.token}"
+
+  @doc "Admin page of the order."
+  def admin_order_url(order), do: KirbsWeb.Endpoint.url() <> "/orders/#{order.id}"
 
   defp html(text) do
     escaped = text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()

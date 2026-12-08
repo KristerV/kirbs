@@ -58,3 +58,6 @@ config :kirbs, :item_categorize_llm, Kirbs.Test.StubCategorizeLlm
 config :kirbs,
   openrouter_api_key: "test-key",
   openrouter_req_options: [plug: {Req.Test, Kirbs.Services.Ai.OpenrouterChat}]
+
+# NotifyDiscord goes through Req.Test stubs
+config :kirbs, discord_req_options: [plug: {Req.Test, Kirbs.Services.Orders.NotifyDiscord}]
