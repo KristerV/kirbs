@@ -12,7 +12,7 @@ defmodule KirbsWeb.ShopLive.Index do
   import KirbsWeb.ShopComponents
 
   alias Kirbs.Resources.{Category, Item}
-  alias Kirbs.Resources.Item.FacetCache
+  alias Kirbs.Resources.Item.ShopCache
   alias KirbsWeb.Shop.{CategoryTree, Labels}
 
   @page_size 24
@@ -101,11 +101,19 @@ defmodule KirbsWeb.ShopLive.Index do
     %{filters: filters, category: category, loaded: loaded} = socket.assigns
     offset = if reset?, do: 0, else: loaded
 
+    params = search_params(filters, category)
+
+    # The static render (crawlers, first paint) reads the cached landing page; the connected
+    # LiveView queries live so visitors never act on a stale list.
     page =
-      Item.search!(search_params(filters, category),
-        page: [limit: @page_size, offset: offset, count: true],
-        load: [:images, :category]
-      )
+      if connected?(socket) do
+        Item.search!(params,
+          page: [limit: @page_size, offset: offset, count: true],
+          load: [:images, :category]
+        )
+      else
+        Item.landing_page!(params, @page_size)
+      end
 
     socket
     |> stream(:items, page.results, reset: reset?)
@@ -121,7 +129,7 @@ defmodule KirbsWeb.ShopLive.Index do
     %{filters: filters, category: category} = socket.assigns
     params = search_params(filters, category)
 
-    if connected?(socket) or FacetCache.cacheable?(params) do
+    if connected?(socket) or ShopCache.cacheable?(params) do
       facets = Item.facets!(params)
 
       socket

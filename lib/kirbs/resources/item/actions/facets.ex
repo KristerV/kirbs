@@ -5,7 +5,7 @@ defmodule Kirbs.Resources.Item.Actions.Facets do
 
   Values are collected in SQL with `:list` aggregates over the search query (no records are
   loaded); facets that end up with the same search params share one query, so an unfiltered
-  page is a single query. Unfiltered and category-only results are cached (`FacetCache`).
+  page is a single query. Unfiltered and category-only results are cached (`ShopCache`).
 
   Category facets use primary AND extra categories (an item counts once in every category it
   is in, never twice in the same one):
@@ -17,14 +17,14 @@ defmodule Kirbs.Resources.Item.Actions.Facets do
   use Ash.Resource.Actions.Implementation
 
   alias Kirbs.Resources.{Category, Item}
-  alias Kirbs.Resources.Item.FacetCache
+  alias Kirbs.Resources.Item.ShopCache
 
   @facets [:brand, :size, :season, :gender, :age_group, :waterproof]
 
   @impl true
   def run(input, _opts, _context) do
     params = input.arguments.params
-    {:ok, FacetCache.fetch(params, fn -> compute(params) end)}
+    {:ok, ShopCache.fetch(:facets, params, fn -> compute(params) end)}
   end
 
   defp compute(params) do

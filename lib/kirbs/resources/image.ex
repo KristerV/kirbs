@@ -6,6 +6,11 @@ defmodule Kirbs.Resources.Image do
   postgres do
     table "images"
     repo Kirbs.Repo
+
+    references do
+      reference :item, index?: true
+      reference :bag, index?: true
+    end
   end
 
   code_interface do

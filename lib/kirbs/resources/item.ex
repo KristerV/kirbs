@@ -12,6 +12,11 @@ defmodule Kirbs.Resources.Item do
   postgres do
     table "items"
     repo Kirbs.Repo
+
+    references do
+      reference :bag, index?: true
+      reference :category, index?: true
+    end
   end
 
   code_interface do
@@ -40,6 +45,7 @@ defmodule Kirbs.Resources.Item do
     define :mark_unsold
     define :search
     define :facets, args: [:params]
+    define :landing_page, args: [:params, :limit]
     define :get_published_by_slug, args: [:slug]
     define :list_for_sitemap, args: []
     define :reserve, args: [:reserved_until]
@@ -330,6 +336,14 @@ defmodule Kirbs.Resources.Item do
     action :facets, :map do
       argument :params, :map, allow_nil?: false, default: %{}
       run Kirbs.Resources.Item.Actions.Facets
+    end
+
+    # First page of :search for the shop's static render, cached for landing/category pages.
+    action :landing_page, :struct do
+      constraints instance_of: Ash.Page.Offset
+      argument :params, :map, allow_nil?: false, default: %{}
+      argument :limit, :integer, allow_nil?: false
+      run Kirbs.Resources.Item.Actions.LandingPage
     end
 
     read :get_published_by_slug do

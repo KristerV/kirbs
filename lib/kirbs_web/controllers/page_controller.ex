@@ -18,6 +18,7 @@ defmodule KirbsWeb.PageController do
     if File.exists?(file_path) do
       conn
       |> put_resp_content_type("image/jpeg")
+      |> put_resp_header("cache-control", "private, max-age=86400")
       |> send_file(200, file_path)
     else
       conn
