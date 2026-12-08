@@ -138,8 +138,11 @@ defmodule Kirbs.Resources.OrderTest do
       assert Decimal.equal?(sold.sold_price, 30)
       assert sold.sold_at
 
-      assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "paid"})
-      assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "new_order"})
+      assert Enum.map(Kirbs.Resources.Notification.list_for_order!(order.id), & &1.category) == [
+               :order_paid,
+               :staff_new_order
+             ]
+
       assert_enqueued(worker: Kirbs.Jobs.NotifyDiscordJob, args: %{order_id: order.id})
     end
 
@@ -160,7 +163,12 @@ defmodule Kirbs.Resources.OrderTest do
       assert order.status == :shipped
       assert order.fulfillment == :carrier
       assert order.tracking_number == "CC123EE"
-      assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+
+      assert :order_shipped in Enum.map(
+               Kirbs.Resources.Notification.list_for_order!(order.id),
+               & &1.category
+             )
+
       assert {:ok, %{status: :delivered}} = Order.mark_delivered(order)
     end
 
@@ -172,7 +180,12 @@ defmodule Kirbs.Resources.OrderTest do
       assert order.status == :delivered
       assert order.fulfillment == :in_person
       assert order.shipped_at && order.delivered_at
-      refute_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+
+      refute :order_shipped in Enum.map(
+               Kirbs.Resources.Notification.list_for_order!(order.id),
+               & &1.category
+             )
+
       assert {:error, _} = Order.deliver_in_person(order)
     end
 

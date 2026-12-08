@@ -356,8 +356,14 @@ defmodule KirbsWeb.CheckoutLiveTest do
       {:ok, order} = Order.get_by_token(token)
       {:ok, order} = Order.mark_paid(order)
 
+      paid =
+        Enum.find(
+          Kirbs.Resources.Notification.list_for_order!(order.id),
+          &(&1.category == :order_paid)
+        )
+
       assert :ok =
-               perform_job(Kirbs.Jobs.SendOrderEmailJob, %{order_id: order.id, kind: "paid"})
+               perform_job(Kirbs.Jobs.DeliverNotificationJob, %{notification_id: paid.id})
 
       assert_email_sent(subject: "Kirbs: tellimus #{order.reference} on tasutud")
     end

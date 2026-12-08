@@ -237,7 +237,11 @@ defmodule Kirbs.Montonio.OrderFlowTest do
 
       post_event.("shipment.statusUpdated", "inTransit")
       assert Order.get!(order.id).status == :shipped
-      assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+
+      assert :order_shipped in Enum.map(
+               Kirbs.Resources.Notification.list_for_order!(order.id),
+               & &1.category
+             )
 
       post_event.("shipment.statusUpdated", "delivered")
       assert Order.get!(order.id).status == :delivered

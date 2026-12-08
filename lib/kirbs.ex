@@ -21,5 +21,6 @@ defmodule Kirbs do
     resource Kirbs.Resources.Order
     resource Kirbs.Resources.OrderItem
     resource Kirbs.Resources.OrderEvent
+    resource Kirbs.Resources.Notification
   end
 end

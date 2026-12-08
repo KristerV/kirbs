@@ -3,8 +3,10 @@ defmodule Kirbs.Services.Orders.NotifyNewOrderTest do
   import Swoosh.TestAssertions
   import Kirbs.ShopFixtures
 
-  alias Kirbs.Resources.Order
-  alias Kirbs.Services.Orders.{NotifyDiscord, SendOrderEmail}
+  use Oban.Testing, repo: Kirbs.Repo
+
+  alias Kirbs.Resources.{Notification, Order}
+  alias Kirbs.Services.Orders.NotifyDiscord
 
   @buyer %{
     buyer_name: "Mari Maasikas",
@@ -24,7 +26,8 @@ defmodule Kirbs.Services.Orders.NotifyNewOrderTest do
   end
 
   test "new_order email goes to staff with the order", %{order: order} do
-    assert {:ok, _} = SendOrderEmail.run(order.id, :new_order)
+    staff = Enum.find(Notification.list_for_order!(order.id), &(&1.category == :staff_new_order))
+    assert :ok = perform_job(Kirbs.Jobs.DeliverNotificationJob, %{notification_id: staff.id})
 
     assert_email_sent(fn email ->
       assert email.to == [{"Mara", "mara.viirsaar@gmail.com"}]

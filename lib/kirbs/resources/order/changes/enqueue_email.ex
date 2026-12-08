@@ -1,25 +1,32 @@
 defmodule Kirbs.Resources.Order.Changes.EnqueueEmail do
   @moduledoc """
-  Enqueues a transactional email (`Kirbs.Jobs.SendOrderEmailJob`) in the action's transaction.
-  Options: `kind` (:paid | :shipped | :new_order) and optionally `payment_method` to only
-  send for that payment method.
+  Queues a transactional order email as a `Notification` in the action's transaction (built now,
+  so the log shows exactly what went out). One per order and kind: `dedupe_key` is
+  `<category>:<order id>`.
+
+  Options: `kind` (:paid | :shipped | :new_order).
   """
   use Ash.Resource.Change
+
+  alias Kirbs.Orders.Emails
+  alias Kirbs.Services.Notifications.EnqueueEmail
+
+  @categories %{paid: :order_paid, shipped: :order_shipped, new_order: :staff_new_order}
 
   @impl true
   def change(changeset, opts, _context) do
     kind = Keyword.fetch!(opts, :kind)
+    category = Map.fetch!(@categories, kind)
 
     Ash.Changeset.after_action(changeset, fn _changeset, order ->
-      if applies?(order, opts[:payment_method]) do
-        {:ok, _job} =
-          %{order_id: order.id, kind: kind} |> Kirbs.Jobs.SendOrderEmailJob.new() |> Oban.insert()
+      with {:ok, loaded} <- Ash.load(order, :order_items),
+           {:ok, _notification} <-
+             EnqueueEmail.run(Emails.build(kind, loaded), category,
+               dedupe_key: "#{category}:#{order.id}",
+               order_id: order.id
+             ) do
+        {:ok, order}
       end
-
-      {:ok, order}
     end)
   end
-
-  defp applies?(_order, nil), do: true
-  defp applies?(order, payment_method), do: order.payment_method == payment_method
 end

@@ -111,7 +111,11 @@ defmodule KirbsWeb.OrdersShowLiveTest do
     assert has_element?(view, "#order-status", "shipped")
     refute has_element?(view, "#manual-fulfillment")
     assert %{fulfillment: :carrier, tracking_number: "CC9EE"} = Order.get!(order.id)
-    assert_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+
+    assert :order_shipped in Enum.map(
+             Kirbs.Resources.Notification.list_for_order!(order.id),
+             & &1.category
+           )
   end
 
   test "delivered in person finishes the order without an email", %{conn: conn, order: order} do
@@ -130,7 +134,10 @@ defmodule KirbsWeb.OrdersShowLiveTest do
     assert %{status: :delivered, fulfillment: :in_person, delivered_at: %DateTime{}} =
              Order.get!(order.id)
 
-    refute_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob, args: %{kind: "shipped"})
+    refute :order_shipped in Enum.map(
+             Kirbs.Resources.Notification.list_for_order!(order.id),
+             & &1.category
+           )
   end
 
   test "unknown order redirects back", %{conn: conn} do

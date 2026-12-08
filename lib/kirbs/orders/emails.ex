@@ -1,7 +1,7 @@
 defmodule Kirbs.Orders.Emails do
   @moduledoc """
   Builds the transactional order emails (Swoosh, Estonian): `paid` and `shipped` to the buyer,
-  `new_order` to staff. Delivery goes through `Kirbs.Services.Orders.SendOrderEmail`.
+  `new_order` to staff. Queued and logged as `Notification`s by `Order.Changes.EnqueueEmail`.
 
   Sender: `config :kirbs, :shop_mail, from: {"Kirbs", "no-reply@kirbs.ee"}` (set from
   `MAIL_FROM` / `MAILGUN_DOMAIN` in runtime.exs). Staff recipient: `:shop_mail, :staff_to`.

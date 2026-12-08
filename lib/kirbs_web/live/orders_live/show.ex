@@ -6,7 +6,8 @@ defmodule KirbsWeb.OrdersLive.Show do
   """
   use KirbsWeb, :live_view
 
-  alias Kirbs.Resources.{Order, OrderEvent, OrderItem}
+  alias Kirbs.Notifications.Categories
+  alias Kirbs.Resources.{Notification, Order, OrderEvent, OrderItem}
   alias Kirbs.Services.Orders.{CreateMontonioShipment, FetchMontonioLabel}
   alias Kirbs.Shipping.Rates
   alias KirbsWeb.Shop.Labels
@@ -145,8 +146,17 @@ defmodule KirbsWeb.OrdersLive.Show do
   defp ship_form, do: to_form(%{"tracking_number" => ""}, as: :ship)
 
   defp assign_events(socket) do
-    assign(socket, :events, OrderEvent.list_for_order!(socket.assigns.order.id))
+    order_id = socket.assigns.order.id
+
+    socket
+    |> assign(:events, OrderEvent.list_for_order!(order_id))
+    |> assign(:notifications, Notification.list_for_order!(order_id))
   end
+
+  defp notification_badge(:sent), do: "badge-success"
+  defp notification_badge(:failed), do: "badge-error"
+  defp notification_badge(:blocked), do: "badge-warning"
+  defp notification_badge(_status), do: "badge-ghost"
 
   defp error_text(%{__exception__: true} = error), do: Exception.message(error)
   defp error_text(:no_shipment), do: "no Montonio shipment yet"
@@ -590,6 +600,39 @@ defmodule KirbsWeb.OrdersLive.Show do
                   </div>
                   <button id="add-note" type="submit" class="btn btn-primary">Add note</button>
                 </.form>
+              </div>
+            </div>
+
+            <div id="order-notifications" class="card bg-base-100 shadow-xl">
+              <div class="card-body">
+                <h2 class="card-title">
+                  Emails
+                  <.link
+                    navigate={~p"/notifications"}
+                    class="text-xs font-normal link link-hover ml-auto"
+                  >
+                    all notifications →
+                  </.link>
+                </h2>
+                <p :if={@notifications == []} class="text-base-content/60">No emails yet</p>
+                <ul class="space-y-2">
+                  <li
+                    :for={n <- @notifications}
+                    id={"notification-#{n.id}"}
+                    class="flex items-start justify-between gap-3 text-sm"
+                  >
+                    <div>
+                      <div>{Categories.label(n.category)}</div>
+                      <div class="text-xs text-base-content/60">
+                        {n.recipient} · {format_time(n.sent_at || n.created_at)}
+                      </div>
+                      <div :if={n.blocked_reason || n.error} class="text-xs text-error">
+                        {n.blocked_reason || n.error}
+                      </div>
+                    </div>
+                    <span class={["badge badge-sm", notification_badge(n.status)]}>{n.status}</span>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>

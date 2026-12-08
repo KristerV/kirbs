@@ -76,7 +76,7 @@ defmodule KirbsWeb.CheckoutMontonioTest do
     assert claims["grandTotal"] == 33.49
     assert claims["returnUrl"] =~ "/checkout/montonio/return"
     assert claims["notificationUrl"] =~ "/webhooks/montonio"
-    refute_enqueued(worker: Kirbs.Jobs.SendOrderEmailJob)
+    refute_enqueued(worker: Kirbs.Jobs.DeliverNotificationJob)
   end
 
   test "Montonio failure cancels the order and frees the item", %{conn: conn, item: item} do
