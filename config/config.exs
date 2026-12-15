@@ -19,8 +19,8 @@ config :kirbs, Oban,
   plugins: [
     {Oban.Plugins.Cron,
      crontab: [
-       # Check for sold items every hour
-       {"0 * * * *", Kirbs.Jobs.CheckSoldItemsJob},
+       # Sync Yaga sales every 10 minutes (takes Yaga-sold items off the shop)
+       {"*/10 * * * *", Kirbs.Jobs.CheckSoldItemsJob},
        # Compress images daily at 3 AM
        {"0 3 * * *", Kirbs.Jobs.CompressImagesJob},
        # Refresh Yaga JWT daily at 4 AM (30-day token, kept rolling)

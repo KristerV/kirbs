@@ -1,7 +1,7 @@
 defmodule Kirbs.Jobs.CheckSoldItemsJob do
   @moduledoc """
   Background job to check Yaga for sold items and update their status.
-  Runs hourly via Oban cron, can also be triggered manually.
+  Runs every 10 minutes via Oban cron, can also be triggered manually.
   """
 
   use Oban.Worker,
@@ -17,12 +17,16 @@ defmodule Kirbs.Jobs.CheckSoldItemsJob do
     Logger.info("CheckSoldItemsJob: Starting sold items check")
 
     case SoldChecker.run() do
-      {:ok, %{marked_sold: marked_sold, marked_unsold: marked_unsold, errors: errors}} ->
+      {:ok, %{errors: errors} = result} ->
+        summary =
+          "Marked #{result.marked_sold} sold, #{result.marked_unsold} unsold, " <>
+            "held #{result.held}, released #{result.released}"
+
         if errors == [] do
-          Logger.info("CheckSoldItemsJob: Marked #{marked_sold} sold, #{marked_unsold} unsold")
+          Logger.info("CheckSoldItemsJob: #{summary}")
         else
           Logger.warning(
-            "CheckSoldItemsJob: Marked #{marked_sold} sold, #{marked_unsold} unsold with #{length(errors)} errors: #{inspect(errors)}"
+            "CheckSoldItemsJob: #{summary} with #{length(errors)} errors: #{inspect(errors)}"
           )
         end
 

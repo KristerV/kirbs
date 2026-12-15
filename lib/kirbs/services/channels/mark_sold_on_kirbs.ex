@@ -13,7 +13,7 @@ defmodule Kirbs.Services.Channels.MarkSoldOnKirbs do
     2. `Item.mark_sold` with `sales_channel: :kirbs` -> `status: :sold`, `kirbs_status: :sold`
        (disappears from the shop), `sold_price`/`sold_at` (feeds client payouts, see
        `Kirbs.Accounting.client_share/1`)
-    3. enqueues `Kirbs.Jobs.DelistFromYagaJob` so the Yaga listing is taken down
+    3. enqueues `Kirbs.Jobs.DelistFromYagaJob` so the Yaga listing is hidden
 
   `sold_price` is the item price paid by the buyer, excluding shipping and payment fees.
 

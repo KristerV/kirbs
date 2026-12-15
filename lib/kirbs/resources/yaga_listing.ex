@@ -91,8 +91,8 @@ defmodule Kirbs.Resources.YagaListing do
       change set_attribute(:status, :sold)
     end
 
-    # Item sold/reserved on kirbs while still live on Yaga. The code base has no
-    # Yaga delete/hide API, so this queues the listing for manual delisting.
+    # Item sold on kirbs while still live on Yaga: queued for delisting. Yaga.RequestDelist
+    # hides it on Yaga right after; if that keeps failing it stays in the manual queue.
     update :request_delist do
       accept []
       change set_attribute(:delist_requested_at, &DateTime.utc_now/0)

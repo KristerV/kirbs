@@ -14,7 +14,7 @@ defmodule Kirbs.Resources.Item.Changes.SyncListingStatus do
     Ash.Changeset.after_action(changeset, fn _changeset, item ->
       case YagaListing.get_by_item(item.id, not_found_error?: false) do
         # A kirbs-channel sale does not touch the Yaga listing: it is still live
-        # there and queued for delisting instead (see Services.Yaga.RequestDelist).
+        # there until DelistFromYagaJob hides it (see Services.Yaga.RequestDelist).
         {:ok, %YagaListing{}} when listing_status == :sold and item.sales_channel == :kirbs ->
           {:ok, item}
 

@@ -1,9 +1,9 @@
 defmodule Kirbs.Jobs.DelistFromYagaJob do
-  @moduledoc "Queues an item's Yaga listing for delisting after it sold on kirbs."
+  @moduledoc "Hides an item's Yaga listing after it sold on kirbs (see Yaga.RequestDelist)."
 
   use Oban.Worker,
     queue: :yaga,
-    max_attempts: 3,
+    max_attempts: 10,
     unique: [period: 60, keys: [:item_id]]
 
   alias Kirbs.Services.Yaga.RequestDelist

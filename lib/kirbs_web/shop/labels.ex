@@ -31,6 +31,7 @@ defmodule KirbsWeb.Shop.Labels do
     kirbs_status: [
       available: "Saadaval",
       reserved: "Reserveeritud",
+      held: "Müüdud",
       sold: "Müüdud"
     ]
   }

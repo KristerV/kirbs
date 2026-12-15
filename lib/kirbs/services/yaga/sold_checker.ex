@@ -160,10 +160,10 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
             })
 
           # Yaga lists it as sold but no completed order on our side. Could be
-          # in-escrow or a warehouse sale. Either way, don't auto-flip — leave
-          # the item alone and surface it in the warehouse-sales review.
+          # in-escrow or a warehouse sale. Don't mark it sold (the money is not
+          # ours yet / warehouse review decides), but take it off the kirbs shop.
           yaga_status == "sold" ->
-            acc
+            Map.put(acc, slug, %{status: "pending", sold_price: nil, sold_at: nil})
 
           # Anything else (published, etc.) → mark unsold if we had it as sold.
           true ->
@@ -213,6 +213,8 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
 
     marked_sold = Enum.count(results, &match?({:ok, :marked_sold}, &1))
     marked_unsold = Enum.count(results, &match?({:ok, :marked_unsold}, &1))
+    held = Enum.count(results, &match?({:ok, :held}, &1))
+    released = Enum.count(results, &match?({:ok, :released}, &1))
 
     errors =
       Enum.flat_map(results, fn
@@ -220,7 +222,14 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
         _ -> []
       end)
 
-    {:ok, %{marked_sold: marked_sold, marked_unsold: marked_unsold, errors: errors}}
+    {:ok,
+     %{
+       marked_sold: marked_sold,
+       marked_unsold: marked_unsold,
+       held: held,
+       released: released,
+       errors: errors
+     }}
   end
 
   defp sync_item(item, status_map) do
@@ -228,7 +237,7 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
       nil ->
         {:ok, :not_found}
 
-      # Sold on kirbs: Yaga still lists it as published until it is delisted by hand,
+      # Sold on kirbs: Yaga may still list it as published until the delist job hides it,
       # which must not flip the item back to unsold. (If Yaga also reports a sale, that is
       # a double sale for the owner to resolve; we keep the kirbs sale.)
       _ when item.status == :sold and item.sales_channel == :kirbs ->
@@ -243,6 +252,12 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
       %{status: "published"} when item.status == :sold ->
         mark_as_unsold(item)
 
+      %{status: "pending"} when item.kirbs_status in [:available, :reserved] ->
+        hold(item)
+
+      %{status: "published"} when item.kirbs_status == :held ->
+        release_hold(item)
+
       _ ->
         {:ok, :no_change}
     end
@@ -252,6 +267,20 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
     case Item.mark_sold(item, %{sold_price: parse_price(sold_price), sold_at: sold_at}) do
       {:ok, _item} -> {:ok, :marked_sold}
       {:error, error} -> {:error, "Failed to mark item #{item.id} as sold: #{inspect(error)}"}
+    end
+  end
+
+  defp hold(item) do
+    case Item.hold_for_yaga(item) do
+      {:ok, _item} -> {:ok, :held}
+      {:error, error} -> {:error, "Failed to hold item #{item.id}: #{inspect(error)}"}
+    end
+  end
+
+  defp release_hold(item) do
+    case Item.release_yaga_hold(item) do
+      {:ok, _item} -> {:ok, :released}
+      {:error, error} -> {:error, "Failed to release item #{item.id}: #{inspect(error)}"}
     end
   end
 

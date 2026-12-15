@@ -51,6 +51,8 @@ defmodule Kirbs.Resources.Item do
     define :reserve, args: [:reserved_until]
     define :release_reservation, args: [:held_until]
     define :extend_reservation, args: [:reserved_until, :held_until]
+    define :hold_for_yaga
+    define :release_yaga_hold
     define :sell_on_kirbs, args: [:sold_price, {:optional, :held_until}]
     define :list_expired_reservations, args: []
     define :list_unpublished_reviewed_by_bag, args: [:bag_id]
@@ -249,6 +251,32 @@ defmodule Kirbs.Resources.Item do
              )
     end
 
+    # Yaga shows the item sold (order in escrow, or a warehouse sale): take it off the shop.
+    # A kirbs reservation is dropped too, so that buyer cannot pay for it any more.
+    update :hold_for_yaga do
+      accept []
+
+      change atomic_update(
+               :kirbs_status,
+               expr(if kirbs_status in [:available, :reserved], do: :held, else: kirbs_status)
+             )
+
+      change atomic_update(
+               :reserved_until,
+               expr(if kirbs_status in [:available, :reserved], do: nil, else: reserved_until)
+             )
+    end
+
+    # The Yaga sale fell through (product published again): back in the shop.
+    update :release_yaga_hold do
+      accept []
+
+      change atomic_update(
+               :kirbs_status,
+               expr(if kirbs_status == :held, do: :available, else: kirbs_status)
+             )
+    end
+
     # A purchase through Kirbs: kirbs_status + lifecycle status + sold price/time in one atomic step.
     update :sell_on_kirbs do
       accept [:sold_price]
@@ -256,7 +284,8 @@ defmodule Kirbs.Resources.Item do
       # the paying order's hold deadline; when given, another buyer's hold blocks the sale
       argument :held_until, :utc_datetime_usec
 
-      validate attribute_does_not_equal(:kirbs_status, :sold),
+      # :held = already sold on Yaga
+      validate attribute_in(:kirbs_status, [:available, :reserved]),
         message: "ese on juba müüdud"
 
       validate Kirbs.Resources.Item.Validations.HeldBy
@@ -548,7 +577,9 @@ defmodule Kirbs.Resources.Item do
     attribute :kirbs_status, :atom do
       allow_nil? false
       default :available
-      constraints one_of: [:available, :reserved, :sold]
+      # :held = sold on Yaga but its order has not cleared escrow yet (or a warehouse sale
+      # awaiting review): off the shop, not yet sold in our books. See Yaga.SoldChecker.
+      constraints one_of: [:available, :reserved, :held, :sold]
     end
 
     create_timestamp :created_at

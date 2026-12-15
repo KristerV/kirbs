@@ -2,23 +2,20 @@ defmodule Kirbs.Services.Yaga.RequestDelist do
   @moduledoc """
   Takes an item that sold on kirbs off Yaga.
 
-  The code base has no Yaga delete/hide call: `Uploader` only creates and publishes products
-  and `SoldChecker`/`StatusChecker` only read. Guessing at a destructive endpoint on the live
-  marketplace account is not safe, so this service does the safest available thing: it stamps
-  `delist_requested_at` on the `YagaListing`, which puts it in the admin "needs manual
-  delisting" queue (section on `/warehouse-sales`). The owner removes the product on yaga.ee
-  and clicks "Delisted", which moves the listing to `:delisted`.
+  First stamps `delist_requested_at` on the `YagaListing` (puts it in the admin "needs
+  delisting" queue on `/warehouse-sales`), then hides the product on Yaga via
+  `Yaga.HideProduct` and marks the listing `:delisted`. If hiding fails, the error is
+  returned so the job retries; the listing stays in the manual queue as the fallback.
 
-  If Yaga ever gets a delete API, only `request/1` below needs to change.
-
-  Returns `{:ok, :requested | :not_listed}`.
+  Returns `{:ok, :delisted | :not_listed}`.
   """
 
   alias Kirbs.Resources.YagaListing
+  alias Kirbs.Services.Yaga.HideProduct
 
   def run(item_id) do
     with {:ok, listing} <- find_listing(item_id),
-         {:ok, result} <- request(listing) do
+         {:ok, result} <- delist(listing) do
       {:ok, result}
     end
   end
@@ -27,9 +24,18 @@ defmodule Kirbs.Services.Yaga.RequestDelist do
     YagaListing.get_by_item(item_id, not_found_error?: false)
   end
 
-  defp request(%YagaListing{status: :listed} = listing) do
-    with {:ok, _} <- YagaListing.request_delist(listing), do: {:ok, :requested}
+  defp delist(%YagaListing{status: :listed} = listing) do
+    with {:ok, listing} <- request(listing),
+         {:ok, _yaga_id} <- HideProduct.run(listing.yaga_id),
+         {:ok, _listing} <- YagaListing.mark_delisted(listing) do
+      {:ok, :delisted}
+    end
   end
 
-  defp request(_not_live_or_nil), do: {:ok, :not_listed}
+  defp delist(_not_live_or_nil), do: {:ok, :not_listed}
+
+  defp request(%YagaListing{delist_requested_at: nil} = listing),
+    do: YagaListing.request_delist(listing)
+
+  defp request(listing), do: {:ok, listing}
 end

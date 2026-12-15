@@ -134,7 +134,8 @@ defmodule KirbsWeb.WarehouseSalesLive.Index do
           <div class="card-body">
             <h2 class="card-title">Needs manual delisting from Yaga</h2>
             <p class="text-base-content/70">
-              Sold on kirbs.ee but still live on Yaga. Remove the product on yaga.ee, then click Delisted.
+              Sold on kirbs.ee but still live on Yaga: hiding it automatically has not worked (yet, it retries).
+              Hide or remove the product on yaga.ee, then click Delisted.
             </p>
             <%= if @delist_queue == [] do %>
               <p id="delist-queue-empty" class="text-success">Nothing to delist.</p>

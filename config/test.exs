@@ -61,3 +61,6 @@ config :kirbs,
 
 # NotifyDiscord goes through Req.Test stubs
 config :kirbs, discord_req_options: [plug: {Req.Test, Kirbs.Services.Orders.NotifyDiscord}]
+
+# Yaga hide/delist calls go through Req.Test stubs
+config :kirbs, yaga_req_options: [plug: {Req.Test, Kirbs.Services.Yaga.HideProduct}]
