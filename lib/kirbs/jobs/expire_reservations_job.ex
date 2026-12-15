@@ -1,6 +1,6 @@
 defmodule Kirbs.Jobs.ExpireReservationsJob do
   @moduledoc "Every minute: releases expired reservations and cancels their unpaid orders."
-  use Oban.Worker, queue: :default, max_attempts: 1
+  use Oban.Worker, queue: :default, max_attempts: 3
 
   alias Kirbs.Services.Orders.ExpireReservations
 
