@@ -39,7 +39,7 @@ defmodule Kirbs.Resources.Order.Changes.RecordEvent do
   defp resolve(:payment_created, o), do: "Montonio payment created (#{o.montonio_order_ref})"
 
   defp resolve(:refund, %{montonio_refund_uuid: nil} = o),
-    do: "Refund of #{o.refunded_cents} cents recorded (no Montonio payment, refund it by hand)"
+    do: "Refund of #{o.refunded_cents} cents recorded as done by hand (not through Montonio)"
 
   defp resolve(:refund, o),
     do:

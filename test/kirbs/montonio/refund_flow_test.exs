@@ -188,6 +188,25 @@ defmodule Kirbs.Montonio.RefundFlowTest do
     assert Enum.count(categories(order), &(&1 == :order_refunded)) == 1
   end
 
+  test "refunded by hand skips Montonio, marks it refunded and emails the buyer", %{conn: conn} do
+    {order, _} = paid_order(conn)
+    stub_refund(self(), {:ok, "PENDING"})
+
+    {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
+
+    view
+    |> form("#refund-form", refund: %{message: "Toode on otsas.", by_hand: "true"})
+    |> render_submit()
+
+    refute_received {:refund_request, _, _}
+    refunded = Order.get!(order.id)
+    assert refunded.status == :cancelled
+    assert refunded.payment_status == :refunded
+    assert refunded.montonio_refund_uuid == nil
+    assert refunded.refunded_at
+    assert :order_refunded in categories(order)
+  end
+
   test "a refunded order is never marked paid again", %{conn: conn} do
     {order, _} = paid_order(conn)
     stub_refund(self(), {:ok, "PENDING"})
