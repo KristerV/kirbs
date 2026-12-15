@@ -148,7 +148,7 @@ defmodule KirbsWeb.Layouts do
 
   @doc """
   Ad-cookie consent banner. Hidden until the CookieConsent hook finds no choice stored; the
-  Meta pixel loads only after "Nõustun". Rendered only while a pixel is configured.
+  Meta pixel loads only after "Luban". Rendered only while a pixel is configured.
   """
   def cookie_banner(assigns) do
     ~H"""
@@ -167,12 +167,13 @@ defmodule KirbsWeb.Layouts do
           </span>
           <div>
             <h2 id="cookie-consent-title" class="text-xl font-black tracking-tight text-stone-900">
-              Kas lubad reklaamiküpsised?
+              Kas lubad küpsiseid? Siis leiame rohkem ostjaid.
             </h2>
             <p class="mt-2 text-base leading-relaxed text-stone-600">
-              Vajalikud küpsised hoiavad poe ja ostukorvi töös. Sinu nõusolekul laadime ka Meta
-              (Facebook) piksli, mis näitab meile, kas meie reklaamid toovad poodi uusi ostjaid.
-              Valikut saad hiljem muuta lehe jaluses.
+              Oleme väike pood ja iga reklaamieuro peab end ära tasuma. Kui lubad Meta (Facebooki)
+              piksli, näeme, millised reklaamid toovad poodi ostjaid, ning nii jõuavad asjad
+              kiiremini uude koju. Vajalikud küpsised töötavad igal juhul. Valikut saad hiljem
+              muuta lehe jaluses.
               <.link
                 navigate={~p"/privaatsus"}
                 class="font-semibold text-orange-600 underline-offset-2 hover:underline"
@@ -189,7 +190,7 @@ defmodule KirbsWeb.Layouts do
             data-consent="denied"
             class="cursor-pointer rounded-2xl border border-stone-300 bg-white px-6 py-3.5 text-base font-bold text-stone-700 transition hover:border-stone-400 hover:bg-stone-50 active:scale-[0.98]"
           >
-            Keeldun
+            Ei, aitäh
           </button>
           <button
             type="button"
@@ -197,7 +198,7 @@ defmodule KirbsWeb.Layouts do
             data-consent="granted"
             class="cursor-pointer rounded-2xl bg-orange-500 px-6 py-3.5 text-base font-bold text-white shadow-sm shadow-orange-500/30 transition hover:bg-orange-600 active:scale-[0.98]"
           >
-            Nõustun
+            Luban
           </button>
         </div>
       </div>
