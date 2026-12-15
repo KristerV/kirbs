@@ -3,7 +3,8 @@ defmodule KirbsWeb.MontonioWebhookController do
   Montonio webhooks. Controller (not LiveView) because webhooks are inherently
   non-interactive server-to-server calls.
 
-  * `payment/2`  - POST /webhooks/montonio          body `{"orderToken": jwt}`
+  * `payment/2`  - POST /webhooks/montonio          body `{"orderToken": jwt}`, or
+                   `{"refundToken": jwt}` for refund status changes
   * `shipping/2` - POST /webhooks/montonio/shipping body `{"payload": jwt}`
 
   Answers 200 on success or duplicate, 401 on a bad token, 500 when the handler
@@ -13,10 +14,11 @@ defmodule KirbsWeb.MontonioWebhookController do
 
   require Logger
 
-  alias Kirbs.Montonio.Payments.ApplyPaymentUpdate
+  alias Kirbs.Montonio.Payments.{ApplyPaymentUpdate, ApplyRefundUpdate}
   alias Kirbs.Montonio.Shipping.ApplyShipmentUpdate
 
   def payment(conn, %{"orderToken" => token}), do: respond(conn, ApplyPaymentUpdate.run(token))
+  def payment(conn, %{"refundToken" => token}), do: respond(conn, ApplyRefundUpdate.run(token))
   def payment(conn, _params), do: send_resp(conn, 400, "missing orderToken")
 
   def shipping(conn, %{"payload" => token}), do: respond(conn, ApplyShipmentUpdate.run(token))

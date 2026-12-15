@@ -5,7 +5,7 @@ defmodule Kirbs.Resources.Order.Changes.LockOrder do
   a cancel and a checkout submit can never act on a stale copy of each other's result.
 
   Options: `statuses` (the order must currently be in one of these), `unpaid` (the order
-  must not be paid yet) and `expired` (its hold must have run out). All are checked against
+  must never have been paid, refunded ones included) and `expired` (its hold must have run out). All are checked against
   the locked row.
   """
   use Ash.Resource.Change
@@ -13,6 +13,9 @@ defmodule Kirbs.Resources.Order.Changes.LockOrder do
   require Ash.Query
 
   alias Kirbs.Resources.Order
+
+  # Money has come in at some point (refunded orders count: never sell their items again).
+  @paid_once [:paid, :refund_pending, :refund_failed, :refunded]
 
   @impl true
   def change(changeset, opts, _context) do
@@ -45,7 +48,7 @@ defmodule Kirbs.Resources.Order.Changes.LockOrder do
           message: "broneering ei ole aegunud"
         )
 
-      opts[:unpaid] && order.payment_status == :paid ->
+      opts[:unpaid] && order.payment_status in @paid_once ->
         Ash.Changeset.add_error(changeset, field: :payment_status, message: "on juba tasutud")
 
       true ->

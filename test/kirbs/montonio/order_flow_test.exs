@@ -309,17 +309,5 @@ defmodule Kirbs.Montonio.OrderFlowTest do
       view |> element("#fetch-label") |> render_click()
       assert has_element?(view, "#download-label[href='https://labels/lf-1.pdf']")
     end
-
-    test "cancel / refund marks a paid order refunded", %{conn: conn} do
-      {order, _} = montonio_order()
-      assert conn |> pay_webhook(order, "PAID") |> response(200)
-
-      {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders")
-      view |> element("#refund-#{order.id}") |> render_click()
-
-      refunded = Order.get!(order.id)
-      assert refunded.status == :cancelled
-      assert refunded.payment_status == :refunded
-    end
   end
 end

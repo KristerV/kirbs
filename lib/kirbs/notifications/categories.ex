@@ -6,12 +6,22 @@ defmodule Kirbs.Notifications.Categories do
 
   alias Kirbs.Resources.Settings
 
-  @categories [:order_paid, :order_shipped, :staff_new_order, :password_reset, :account_confirm]
+  @categories [
+    :order_paid,
+    :order_shipped,
+    :order_refunded,
+    :staff_new_order,
+    :staff_refund_failed,
+    :password_reset,
+    :account_confirm
+  ]
 
   @labels %{
     order_paid: "Order paid (buyer)",
     order_shipped: "Order shipped (buyer)",
+    order_refunded: "Order cancelled and refunded (buyer)",
     staff_new_order: "New order (staff)",
+    staff_refund_failed: "Refund failed (staff)",
     password_reset: "Password reset",
     account_confirm: "Account confirmation"
   }

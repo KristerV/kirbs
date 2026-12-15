@@ -1,7 +1,7 @@
 defmodule Kirbs.Orders.Emails do
   @moduledoc """
-  Builds the transactional order emails (Swoosh, Estonian): `paid` and `shipped` to the buyer,
-  `new_order` to staff. Queued and logged as `Notification`s by `Order.Changes.EnqueueEmail`.
+  Builds the transactional order emails (Swoosh, Estonian): `paid`, `shipped` and `refunded` to
+  the buyer, `new_order` and `refund_failed` to staff. Queued and logged as `Notification`s by `Order.Changes.EnqueueEmail`.
 
   Sender: `config :kirbs, :shop_mail, from: {"Kirbs", "no-reply@kirbs.ee"}` (set from
   `MAIL_FROM` / `MAILGUN_DOMAIN` in runtime.exs). Staff recipient: `:shop_mail, :staff_to`.
@@ -16,6 +16,21 @@ defmodule Kirbs.Orders.Emails do
 
   def build(:shipped, order),
     do: base(buyer(order), "Kirbs: tellimus #{order.reference} on teel", shipped_text(order))
+
+  def build(:refunded, order),
+    do:
+      base(buyer(order), "Kirbs: tellimus #{order.reference} on tühistatud", refunded_text(order))
+      |> reply_to(setting(:staff_to, {"Mara", "mara.viirsaar@gmail.com"}))
+
+  def build(:refund_failed, order) do
+    subject = "Tagastus ebaõnnestus: #{order.reference} – #{Labels.cents(order.refunded_cents)}"
+
+    base(
+      setting(:staff_to, {"Mara", "mara.viirsaar@gmail.com"}),
+      subject,
+      refund_failed_text(order)
+    )
+  end
 
   def build(:new_order, order) do
     subject = "Uus tellimus #{order.reference} – #{Labels.cents(order.total_cents)}"
@@ -70,6 +85,38 @@ defmodule Kirbs.Orders.Emails do
     Kirbs
     """
   end
+
+  defp refunded_text(order) do
+    """
+    Tere, #{order.buyer_name}!
+
+    Kahjuks pidime tellimuse #{order.reference} tühistama.
+
+    #{order.cancel_reason}
+
+    #{items_block(order)}
+
+    Tagastame #{Labels.cents(order.refunded_cents)} samale kontole, millelt makse tehti. Raha jõuab tavaliselt kohale mõne tööpäeva jooksul. Kui sul on küsimusi, vasta sellele kirjale.
+
+    Vabandame ebamugavuste pärast!
+
+    Kirbs
+    """
+  end
+
+  defp refund_failed_text(order) do
+    """
+    Montonio lükkas tellimuse #{order.reference} tagastuse tagasi: #{order.refund_status}#{reason(order.refund_failure_reason)}.
+
+    Ostja (#{order.buyer_name}, #{order.buyer_email}) ootab #{Labels.cents(order.refunded_cents)} tagasi.
+    Proovi tellimuse lehel uuesti või tagasta raha käsitsi Montonio partnerisüsteemis.
+
+    Tellimus: #{admin_order_url(order)}
+    """
+  end
+
+  defp reason(nil), do: ""
+  defp reason(text), do: " (#{text})"
 
   defp shipped_text(order) do
     tracking =

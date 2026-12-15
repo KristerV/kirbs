@@ -8,7 +8,7 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   alias Kirbs.Notifications.Categories
   alias Kirbs.Resources.{Notification, Order, OrderEvent, OrderItem}
-  alias Kirbs.Services.Orders.{CreateMontonioShipment, FetchMontonioLabel}
+  alias Kirbs.Services.Orders.{CreateMontonioShipment, FetchMontonioLabel, RefundOrder}
   alias Kirbs.Shipping.Rates
   alias KirbsWeb.Shop.Labels
 
@@ -22,6 +22,7 @@ defmodule KirbsWeb.OrdersLive.Show do
          |> assign(:page_title, "Order #{order.reference}")
          |> assign_order(order)
          |> assign(:note_form, note_form())
+         |> assign(:refund_form, refund_form())
          |> assign(:ship_form, ship_form())
          |> assign_events()}
 
@@ -59,18 +60,15 @@ defmodule KirbsWeb.OrdersLive.Show do
     {:noreply, after_action(socket, result, "Cancelled")}
   end
 
-  def handle_event("refund", _params, socket) do
-    result =
-      Order.refund(socket.assigns.order, %{cancel_reason: "refunded by admin"},
-        context: %{event_source: :admin}
-      )
+  def handle_event("refund", %{"refund" => %{"message" => message}}, socket) do
+    result = RefundOrder.run(socket.assigns.order.id, message)
 
-    {:noreply,
-     after_action(
-       socket,
-       result,
-       "Marked refunded. Now refund the payment in the Montonio partner system"
-     )}
+    success =
+      if montonio?(socket.assigns.order) and socket.assigns.order.montonio_order_uuid,
+        do: "Refund requested from Montonio and the buyer was emailed",
+        else: "Marked refunded and the buyer was emailed. Send the money back by hand"
+
+    {:noreply, after_action(socket, result, success)}
   end
 
   def handle_event("create_shipment", _params, socket) do
@@ -145,6 +143,16 @@ defmodule KirbsWeb.OrdersLive.Show do
   defp note_form, do: to_form(%{"summary" => ""}, as: :note)
   defp ship_form, do: to_form(%{"tracking_number" => ""}, as: :ship)
 
+  defp refund_form,
+    do:
+      to_form(
+        %{"message" => "Kahjuks selgus, et tellitud toode ei ole enam saadaval."},
+        as: :refund
+      )
+
+  defp refundable?(order),
+    do: order.status == :paid or order.payment_status == :refund_failed
+
   defp assign_events(socket) do
     order_id = socket.assigns.order.id
 
@@ -160,6 +168,7 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   defp error_text(%{__exception__: true} = error), do: Exception.message(error)
   defp error_text(:no_shipment), do: "no Montonio shipment yet"
+  defp error_text(text) when is_binary(text), do: text
   defp error_text(error), do: inspect(error)
 
   defp bag_number(%{bag: %{number: number}}), do: number
@@ -215,10 +224,32 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   defp next_step(%{status: :delivered}), do: {:done, "Done", "Delivered to the buyer."}
 
+  # Refunded before kirbs could call Montonio (or by hand in the partner system).
+  defp next_step(%{status: :cancelled, payment_status: :refunded, montonio_refund_uuid: nil} = o)
+       when is_binary(o.montonio_order_uuid),
+       do:
+         {:cancelled, "Cancelled, refund in Montonio by hand",
+          "This refund was not sent to Montonio from here. Make sure it was refunded in the Montonio partner system. The items stay sold; relist them by hand if needed."}
+
+  defp next_step(%{status: :cancelled, payment_status: :refunded, montonio_refund_uuid: nil}),
+    do:
+      {:cancelled, "Cancelled, refund by hand",
+       "No Montonio payment to refund: send the money back yourself. The items stay sold; relist them by hand if needed."}
+
   defp next_step(%{status: :cancelled, payment_status: :refunded}),
     do:
       {:cancelled, "Cancelled and refunded",
-       "Make sure the money was refunded in the Montonio partner system. The items stay sold; relist them by hand if needed."}
+       "Montonio refunded the buyer. The items stay sold; relist them by hand if needed."}
+
+  defp next_step(%{status: :cancelled, payment_status: :refund_pending} = order),
+    do:
+      {:cancelled, "Cancelled, refund in progress",
+       "Montonio is refunding #{money(order.refunded_cents, order.currency)} (#{order.refund_status}). The buyer was emailed. Nothing to do unless it fails."}
+
+  defp next_step(%{status: :cancelled, payment_status: :refund_failed} = order),
+    do:
+      {:refund, "Refund failed",
+       "Montonio did not refund the buyer (#{order.refund_status}#{if order.refund_failure_reason, do: ": " <> order.refund_failure_reason}). Try again below or refund by hand in the Montonio partner system."}
 
   defp next_step(%{status: :cancelled} = order),
     do: {:cancelled, "Cancelled", order.cancel_reason || "The items were released."}
@@ -669,7 +700,8 @@ defmodule KirbsWeb.OrdersLive.Show do
                 <h2 class="card-title">Actions</h2>
                 <button
                   :if={
-                    @order.status in [:reserved, :cancelled] and @order.payment_status != :refunded
+                    @order.status in [:reserved, :cancelled] and
+                      @order.payment_status in [:unpaid, :failed]
                   }
                   id="mark-paid"
                   phx-click="mark_paid"
@@ -687,15 +719,41 @@ defmodule KirbsWeb.OrdersLive.Show do
                 >
                   Cancel
                 </button>
-                <button
-                  :if={@order.status == :paid}
-                  id="refund"
-                  phx-click="refund"
-                  data-confirm={"Cancel #{@order.reference}? Refund the money manually in the Montonio partner system (or by bank transfer); the items stay sold."}
-                  class="btn btn-ghost btn-sm text-error"
-                >
-                  Cancel / refund
-                </button>
+                <details :if={refundable?(@order)} id="refund-panel" class="mt-2">
+                  <summary class="btn btn-ghost btn-sm text-error">
+                    {if @order.payment_status == :refund_failed,
+                      do: "Retry refund",
+                      else: "Cancel and refund"}
+                  </summary>
+                  <.form
+                    for={@refund_form}
+                    id="refund-form"
+                    phx-submit="refund"
+                    class="mt-3 space-y-2"
+                  >
+                    <p class="text-sm text-base-content/70">
+                      <%= if @order.montonio_order_uuid do %>
+                        Montonio refunds {money(
+                          @order.amount_paid_cents || @order.total_cents,
+                          @order.currency
+                        )} to the buyer's account.
+                      <% else %>
+                        No Montonio payment: send the money back by hand.
+                      <% end %>
+                      The buyer gets this message by email. The items stay sold.
+                    </p>
+                    <.input field={@refund_form[:message]} type="textarea" rows="3" />
+                    <button
+                      id="refund"
+                      type="submit"
+                      phx-disable-with="Refunding..."
+                      data-confirm={"Cancel #{@order.reference} and refund the buyer?"}
+                      class="btn btn-error btn-sm"
+                    >
+                      Cancel and refund
+                    </button>
+                  </.form>
+                </details>
               </div>
             </div>
 
@@ -707,6 +765,10 @@ defmodule KirbsWeb.OrdersLive.Show do
                 <.fact label="Paid at">{format_time(@order.paid_at)}</.fact>
                 <.fact label="Amount paid">
                   {money(@order.amount_paid_cents, @order.currency)}
+                </.fact>
+                <.fact :if={@order.refund_status} label="Montonio refund">
+                  <span id="refund-status">{@order.refund_status}</span>
+                  {if @order.refund_failure_reason, do: "· #{@order.refund_failure_reason}"}
                 </.fact>
                 <.fact :if={@order.refunded_cents} label="Refunded">
                   {money(@order.refunded_cents, @order.currency)} · {format_time(@order.refunded_at)}

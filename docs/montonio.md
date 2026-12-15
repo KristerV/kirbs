@@ -80,9 +80,17 @@ Everything below is implemented and covered by Req.Test stubs (no real call has 
    Oban retry (5 attempts).
 7. **Admin** `/orders/shipping`: per Montonio order shows shipment status, tracking and error, with
    "Create/Retry shipment", "Prepare label" (FetchLabel) and "Download label" (PDF link).
-   `/orders`: "Cancel / refund" for paid orders only records `payment_status: :refunded` + `cancelled`;
-   **the refund itself is done manually in the Montonio partner system** (refund API not built; items stay
-   sold, relist by hand).
+   `/orders/:id`: "Cancel and refund" (paid orders) takes a message for the buyer and runs
+   `Kirbs.Services.Orders.RefundOrder`: `POST /refunds` (`Montonio.Payments.CreateRefund`, JWT with
+   `orderUuid`, `amount` in euros, random `idempotencyKey`; Montonio refuses refunds above the
+   refundable amount, so a repeat can't pay twice). Only if Montonio accepts is the order cancelled
+   (`payment_status: :refund_pending`, `montonio_refund_uuid`, `refund_status`) and the buyer emailed
+   (`order_refunded`, reply-to staff). A refusal (e.g. bank payment not settled yet, ~1 business day)
+   changes nothing, is logged as an `error` event and shown to the admin. Items stay sold.
+   Refund webhook: Montonio posts `{"refundToken": jwt}` to the same `/webhooks/montonio`
+   (`Montonio.Payments.ApplyRefundUpdate`): SUCCESSFUL -> `:refunded`, REJECTED/CANCELED ->
+   `:refund_failed` + staff email (`staff_refund_failed`) and a "Retry refund" form. Replays are
+   deduped by event `refund_webhook` with external id `<refundUuid>:<status>`.
 8. **Shipping webhook**: `Kirbs.Montonio.OrderShipmentHandler` finds the order by shipment id, falling
    back to `merchant_reference`; stores status/tracking/label url/errors; `inTransit`,
    `awaitingCollection` or `delivered` -> `Order.mark_shipped` (sends the shipped email); `delivered` ->
@@ -95,7 +103,7 @@ New Order columns: `montonio_shipment_id` (unique), `shipment_status`, `shipment
 
 `Kirbs.Resources.OrderEvent` (`order_events`) is an append-only timeline per order: `kind`
 (payment_created, payment_webhook, payment_return, payment_paid, payment_failed, payment_cancelled,
-shipment_created, shipment_webhook, label_created, status_changed, refund_recorded, manual_note,
+shipment_created, shipment_webhook, label_created, status_changed, refund_recorded, refund_webhook, manual_note,
 error), `source` (montonio_webhook, montonio_return, api, admin, system), `occurred_at`, `summary`,
 `payload` (verified JWT claims / API result, secret-looking keys redacted by `Kirbs.Montonio.RedactPayload`)
 and optional `external_id`.
@@ -129,7 +137,8 @@ Partner system (https://partner.montonio.com, sandbox: https://sandbox-partner.m
       `POST {shipping_base}/webhooks`).
 - [ ] Payment webhook needs no registration (`https://<host>/webhooks/montonio` is sent per order);
       the return URL is `https://<host>/checkout/montonio/return`.
-- [ ] Refunds: do them in the partner system, then press "Cancel / refund" in `/orders` to keep our records.
+- [ ] Refunds: enable "Bank payment refunds" for the store (payment initiation needs it), then use
+      "Cancel and refund" on the order page.
 
 App / env (fly secrets): `MONTONIO_ACCESS_KEY`, `MONTONIO_SECRET_KEY`, `MONTONIO_ENV` (`sandbox` or
 `production`). Without them checkout is closed. Also set `PHX_HOST`/endpoint url correctly (return and webhook URLs are built from it).

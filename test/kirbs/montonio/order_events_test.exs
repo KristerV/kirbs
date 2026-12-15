@@ -227,7 +227,7 @@ defmodule Kirbs.Montonio.OrderEventsTest do
       assert order |> pay_webhook("PAID") |> response(200)
       {:ok, refunded} = Order.refund(Order.get!(order.id), %{cancel_reason: "test"})
 
-      assert refunded.refunded_cents == refunded.total_cents
+      assert refunded.refunded_cents == refunded.amount_paid_cents
       assert refunded.refunded_at
       assert count(order, :refund_recorded) == 1
     end

@@ -4,14 +4,19 @@ defmodule Kirbs.Resources.Order.Changes.EnqueueEmail do
   so the log shows exactly what went out). One per order and kind: `dedupe_key` is
   `<category>:<order id>`.
 
-  Options: `kind` (:paid | :shipped | :new_order).
+  Options: `kind` (:paid | :shipped | :refunded | :new_order).
   """
   use Ash.Resource.Change
 
   alias Kirbs.Orders.Emails
   alias Kirbs.Services.Notifications.EnqueueEmail
 
-  @categories %{paid: :order_paid, shipped: :order_shipped, new_order: :staff_new_order}
+  @categories %{
+    paid: :order_paid,
+    shipped: :order_shipped,
+    refunded: :order_refunded,
+    new_order: :staff_new_order
+  }
 
   @impl true
   def change(changeset, opts, _context) do

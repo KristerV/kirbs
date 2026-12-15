@@ -22,7 +22,8 @@ defmodule Kirbs.Resources.Order.Changes.RecordEvent do
         kind: Map.get(ctx, :event_kind) || Keyword.fetch!(opts, :kind),
         source: Map.get(ctx, :event_source, :system),
         summary: resolve(opts[:summary], order),
-        payload: RedactPayload.run(Map.get(ctx, :event_payload, %{}))
+        payload: RedactPayload.run(Map.get(ctx, :event_payload, %{})),
+        external_id: Map.get(ctx, :event_external_id)
       }
 
       case OrderEvent.record(attrs) do
@@ -37,9 +38,18 @@ defmodule Kirbs.Resources.Order.Changes.RecordEvent do
 
   defp resolve(:payment_created, o), do: "Montonio payment created (#{o.montonio_order_ref})"
 
+  defp resolve(:refund, %{montonio_refund_uuid: nil} = o),
+    do: "Refund of #{o.refunded_cents} cents recorded (no Montonio payment, refund it by hand)"
+
   defp resolve(:refund, o),
     do:
-      "Refund of #{o.refunded_cents} cents recorded (money is refunded in Montonio partner system)"
+      "Refund of #{o.refunded_cents} cents requested from Montonio (#{o.montonio_refund_uuid}, #{o.refund_status})"
+
+  defp resolve(:refund_status, %{refund_failure_reason: nil} = o),
+    do: "Montonio refund #{o.refund_status}"
+
+  defp resolve(:refund_status, o),
+    do: "Montonio refund #{o.refund_status} (#{o.refund_failure_reason})"
 
   defp resolve(:paid, o),
     do: "Paid (#{o.payment_method}, #{o.amount_paid_cents || o.total_cents} cents)"

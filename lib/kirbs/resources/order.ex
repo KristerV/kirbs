@@ -43,11 +43,13 @@ defmodule Kirbs.Resources.Order do
     define :list_expired, args: []
     define :get_by_reference, args: [:reference]
     define :get_by_shipment_id, args: [:shipment_id]
+    define :get_by_montonio_order_uuid, args: [:montonio_order_uuid]
     define :set_montonio_ref
     define :set_shipment
     define :note_payment_status
     define :flag_payment_conflict
     define :refund
+    define :note_refund_status
     define :mark_paid, args: []
     define :mark_shipped
     define :mark_delivered, args: []
@@ -96,6 +98,12 @@ defmodule Kirbs.Resources.Order do
       get? true
       argument :reference, :string, allow_nil?: false
       filter expr(reference == ^arg(:reference))
+    end
+
+    read :get_by_montonio_order_uuid do
+      get? true
+      argument :montonio_order_uuid, :string, allow_nil?: false
+      filter expr(montonio_order_uuid == ^arg(:montonio_order_uuid))
     end
 
     read :get_by_shipment_id do
@@ -211,22 +219,40 @@ defmodule Kirbs.Resources.Order do
       change {Changes.RecordEvent, kind: :error, summary: :cancel_reason}
     end
 
-    # Admin refund bookkeeping for a paid, not yet shipped order. The money itself is refunded
-    # manually in the Montonio partner system; items stay sold (relist them by hand if needed).
+    # Admin cancels a paid, not yet shipped order and refunds the buyer
+    # (`Kirbs.Services.Orders.RefundOrder` asks Montonio first and passes the refund in).
+    # Also retries a refund Montonio rejected. Items stay sold (relist them by hand if needed).
+    # `cancel_reason` is the message the buyer gets in the refund email.
     update :refund do
       require_atomic? false
-      accept [:cancel_reason]
+      accept [:cancel_reason, :montonio_refund_uuid, :refund_status]
 
-      validate attribute_equals(:status, :paid),
-        message: "ainult tasutud tellimust saab tagastada"
+      validate fn changeset, _context ->
+        case changeset.data do
+          %{status: :paid} -> :ok
+          %{payment_status: :refund_failed} -> :ok
+          _ -> {:error, field: :status, message: "ainult tasutud tellimust saab tagastada"}
+        end
+      end
 
       change set_attribute(:status, :cancelled)
-      change set_attribute(:payment_status, :refunded)
       change set_attribute(:cancelled_at, &DateTime.utc_now/0)
+      change set_attribute(:refund_failure_reason, nil)
       change Changes.SetRefundedAmount
-      change set_attribute(:refunded_at, &DateTime.utc_now/0)
+      change Changes.ApplyRefundStatus
 
       change {Changes.RecordEvent, kind: :refund_recorded, summary: :refund}
+      change {Changes.EnqueueEmail, kind: :refunded}
+    end
+
+    # Montonio refund webhook: the refund's new status. A rejected refund tells the staff.
+    update :note_refund_status do
+      require_atomic? false
+      accept [:refund_status, :refund_failure_reason]
+
+      change Changes.ApplyRefundStatus
+      change {Changes.RecordEvent, kind: :refund_webhook, summary: :refund_status}
+      change Changes.NotifyRefundFailed
     end
 
     # Payment confirmed (admin for manual, webhook for Montonio). Sells the items.
@@ -394,7 +420,7 @@ defmodule Kirbs.Resources.Order do
     attribute :payment_status, :atom do
       allow_nil? false
       default :unpaid
-      constraints one_of: [:unpaid, :paid, :failed, :refunded]
+      constraints one_of: [:unpaid, :paid, :failed, :refund_pending, :refund_failed, :refunded]
     end
 
     attribute :montonio_order_ref, :string
@@ -407,6 +433,12 @@ defmodule Kirbs.Resources.Order do
     attribute :currency, :string, allow_nil?: false, default: "EUR"
     attribute :refunded_cents, :integer, constraints: [min: 0]
     attribute :refunded_at, :utc_datetime_usec
+
+    # Montonio refund (Kirbs.Services.Orders.RefundOrder): its uuid, raw status (PENDING,
+    # PROCESSING, SUCCESSFUL, REJECTED, CANCELED) and why it was rejected.
+    attribute :montonio_refund_uuid, :string
+    attribute :refund_status, :string
+    attribute :refund_failure_reason, :string
     attribute :payment_failure_reason, :string
     attribute :last_montonio_status, :string
 
