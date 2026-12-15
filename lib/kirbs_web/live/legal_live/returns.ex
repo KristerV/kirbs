@@ -14,7 +14,13 @@ defmodule KirbsWeb.LegalLive.Returns do
 
   def render(assigns) do
     ~H"""
-    <.legal_page id="returns-page" title="Tagastus ja taganemisõigus" flash={@flash} cart={@cart}>
+    <.legal_page
+      id="returns-page"
+      title="Tagastus ja taganemisõigus"
+      flash={@flash}
+      cart={@cart}
+      meta_pixel_id={@meta_pixel_id}
+    >
       <%!-- TODO(lawyer): this whole page is a draft and needs legal sign-off before launch.
            Basis: Võlaõigusseadus § 56 (distance contracts, 14-day withdrawal). --%>
       <h2>14-päevane taganemisõigus</h2>

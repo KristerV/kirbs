@@ -124,6 +124,15 @@ defmodule KirbsWeb.Layouts do
             >
               Privaatsus
             </.link>
+            <button
+              :if={@meta_pixel_id}
+              type="button"
+              id="footer-cookie-settings"
+              phx-click={JS.dispatch("kirbs:open-consent", to: "#cookie-consent")}
+              class="cursor-pointer transition-colors hover:text-orange-600"
+            >
+              Küpsiste seaded
+            </button>
           </div>
         </div>
         <div class="mx-auto max-w-7xl border-t border-orange-100/70 px-4 py-4 sm:px-6 lg:px-8">
@@ -132,7 +141,67 @@ defmodule KirbsWeb.Layouts do
       </footer>
     </div>
 
+    <.cookie_banner :if={@meta_pixel_id} />
     <.flash_group flash={@flash} />
+    """
+  end
+
+  @doc """
+  Ad-cookie consent banner. Hidden until the CookieConsent hook finds no choice stored; the
+  Meta pixel loads only after "Nõustun". Rendered only while a pixel is configured.
+  """
+  def cookie_banner(assigns) do
+    ~H"""
+    <div
+      id="cookie-consent"
+      phx-hook="CookieConsent"
+      phx-update="ignore"
+      role="dialog"
+      aria-labelledby="cookie-consent-title"
+      class="fixed inset-x-0 bottom-0 z-50 hidden translate-y-6 px-3 pb-3 opacity-0 transition duration-200 ease-out sm:px-6 sm:pb-6"
+    >
+      <div class="mx-auto max-w-3xl rounded-3xl border border-orange-100 bg-white p-6 shadow-[0_20px_60px_-15px_rgba(120,53,15,0.35)] sm:p-8">
+        <div class="flex items-start gap-4">
+          <span class="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-500 sm:flex">
+            <.icon name="hero-sparkles" class="size-6" />
+          </span>
+          <div>
+            <h2 id="cookie-consent-title" class="text-xl font-black tracking-tight text-stone-900">
+              Kas lubad reklaamiküpsised?
+            </h2>
+            <p class="mt-2 text-base leading-relaxed text-stone-600">
+              Vajalikud küpsised hoiavad poe ja ostukorvi töös. Sinu nõusolekul laadime ka Meta
+              (Facebook) piksli, mis näitab meile, kas meie reklaamid toovad poodi uusi ostjaid.
+              Valikut saad hiljem muuta lehe jaluses.
+              <.link
+                navigate={~p"/privaatsus"}
+                class="font-semibold text-orange-600 underline-offset-2 hover:underline"
+              >
+                Loe lähemalt
+              </.link>
+            </p>
+          </div>
+        </div>
+        <div class="mt-6 grid grid-cols-2 gap-3 sm:ml-16">
+          <button
+            type="button"
+            id="cookie-consent-deny"
+            data-consent="denied"
+            class="cursor-pointer rounded-2xl border border-stone-300 bg-white px-6 py-3.5 text-base font-bold text-stone-700 transition hover:border-stone-400 hover:bg-stone-50 active:scale-[0.98]"
+          >
+            Keeldun
+          </button>
+          <button
+            type="button"
+            id="cookie-consent-accept"
+            data-consent="granted"
+            class="cursor-pointer rounded-2xl bg-orange-500 px-6 py-3.5 text-base font-bold text-white shadow-sm shadow-orange-500/30 transition hover:bg-orange-600 active:scale-[0.98]"
+          >
+            Nõustun
+          </button>
+        </div>
+      </div>
+    </div>
     """
   end
 

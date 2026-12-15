@@ -409,5 +409,20 @@ defmodule KirbsWeb.CheckoutLiveTest do
       {:ok, view, _html} = live(conn, ~p"/")
       assert has_element?(view, ~s(#meta-pixel[phx-hook=MetaPixel][data-pixel-id="123456"]))
     end
+
+    test "the cookie banner and its footer link render only with a pixel", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/privaatsus")
+      refute has_element?(view, "#cookie-consent")
+      refute has_element?(view, "#footer-cookie-settings")
+
+      Application.put_env(:kirbs, :meta_pixel, enabled: true, pixel_id: "123456")
+      on_exit(fn -> Application.delete_env(:kirbs, :meta_pixel) end)
+
+      {:ok, view, _html} = live(conn, ~p"/privaatsus")
+      assert has_element?(view, "#cookie-consent[phx-hook=CookieConsent]")
+      assert has_element?(view, ~s(#cookie-consent-accept[data-consent="granted"]))
+      assert has_element?(view, ~s(#cookie-consent-deny[data-consent="denied"]))
+      assert has_element?(view, "#footer-cookie-settings")
+    end
   end
 end

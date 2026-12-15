@@ -11,7 +11,13 @@ defmodule KirbsWeb.LegalLive.Terms do
 
   def render(assigns) do
     ~H"""
-    <.legal_page id="terms-page" title="Müügitingimused" flash={@flash} cart={@cart}>
+    <.legal_page
+      id="terms-page"
+      title="Müügitingimused"
+      flash={@flash}
+      cart={@cart}
+      meta_pixel_id={@meta_pixel_id}
+    >
       <%!-- TODO(lawyer): this whole page is a draft and needs legal sign-off before launch. --%>
       <h2>1. Müüja</h2>
       <p>

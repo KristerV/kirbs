@@ -14,7 +14,13 @@ defmodule KirbsWeb.LegalLive.Privacy do
 
   def render(assigns) do
     ~H"""
-    <.legal_page id="privacy-page" title="Privaatsuspoliitika" flash={@flash} cart={@cart}>
+    <.legal_page
+      id="privacy-page"
+      title="Privaatsuspoliitika"
+      flash={@flash}
+      cart={@cart}
+      meta_pixel_id={@meta_pixel_id}
+    >
       <%!-- TODO(lawyer): this whole page is a draft and needs GDPR sign-off before launch. --%>
       <h2>Vastutav töötleja</h2>
       <p>
@@ -47,11 +53,11 @@ defmodule KirbsWeb.LegalLive.Privacy do
         pood toimib ja milline lehe versioon töötab paremini. Tunnus ei ole seotud sinu nimega, välja
         arvatud juhul, kui esitad tellimuse, mille e-posti aadressiga me külastuse seome.
       </p>
-      <%!-- TODO(owner): this section applies only while the Meta pixel is enabled (config :kirbs, :meta_pixel). --%>
       <p>
-        Kui reklaamiküpsised on lubatud, laadib leht Meta (Facebook) pikslit, mis edastab Metale
-        andmeid lehe külastuse ja ostusündmuste kohta reklaamide tulemuslikkuse mõõtmiseks. Meta
-        töötleb neid andmeid oma privaatsuspoliitika alusel.
+        Ainult siis, kui oled küpsiste ribal reklaamiküpsistega nõustunud, laadib leht Meta
+        (Facebook) pikslit, mis edastab Metale andmeid lehe külastuse ja ostusündmuste kohta
+        reklaamide tulemuslikkuse mõõtmiseks. Meta töötleb neid andmeid oma privaatsuspoliitika
+        alusel. Nõusoleku saad igal ajal tagasi võtta lehe jaluses lingiga „Küpsiste seaded“.
       </p>
 
       <h2>Mis eesmärgil ja õiguslikul alusel</h2>
