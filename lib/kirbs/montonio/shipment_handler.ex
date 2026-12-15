@@ -6,7 +6,8 @@ defmodule Kirbs.Montonio.ShipmentHandler do
   Must be idempotent. `event` is a map:
 
       %{event_id:, event_type:, shipment_id:, merchant_reference:, status:,
-        tracking_numbers: [..], tracking_links: [..], label_file_url: nil | url}
+        tracking_numbers: [..], tracking_links: [..], drop_off_pins: [..],
+        label_file_url: nil | url}
   """
 
   @callback handle_shipment_update(event :: map()) :: :ok | {:ok, atom()} | {:error, term()}

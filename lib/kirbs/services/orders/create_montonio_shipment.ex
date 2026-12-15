@@ -50,7 +50,11 @@ defmodule Kirbs.Services.Orders.CreateMontonioShipment do
     %{
       merchant_reference: order.reference,
       montonio_order_uuid: order.montonio_order_ref,
-      shipping_method: %{type: :pickup_point, id: order.pickup_point_id},
+      shipping_method: %{
+        type: :pickup_point,
+        id: order.pickup_point_id,
+        locker_size: Rates.parcel_size(items)
+      },
       parcels: [%{weight: Rates.weight_kg(items)}],
       receiver: %{
         name: order.buyer_name,
@@ -71,7 +75,8 @@ defmodule Kirbs.Services.Orders.CreateMontonioShipment do
       shipment_status: shipment.status,
       shipment_error: nil,
       tracking_number: List.first(shipment.tracking_numbers),
-      tracking_url: List.first(shipment.tracking_links)
+      tracking_url: List.first(shipment.tracking_links),
+      drop_off_pin: List.first(shipment.drop_off_pins)
     }
   end
 

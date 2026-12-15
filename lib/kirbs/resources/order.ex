@@ -195,7 +195,8 @@ defmodule Kirbs.Resources.Order do
         :shipment_label_url,
         :shipment_error,
         :tracking_number,
-        :tracking_url
+        :tracking_url,
+        :drop_off_pin
       ]
 
       change Changes.RecordShipmentEvents
@@ -430,6 +431,10 @@ defmodule Kirbs.Resources.Order do
     attribute :shipment_status, :string
     attribute :shipment_label_url, :string
     attribute :shipment_error, :string
+
+    # Code that opens a parcel machine door for drop-off (SmartPosti, DPD). SmartPosti only
+    # issues one when the shipment carries a locker size.
+    attribute :drop_off_pin, :string
 
     # Session key of the browser whose cart this is (only meaningful while pending).
     attribute :cart_key, :string

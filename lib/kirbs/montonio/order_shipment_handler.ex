@@ -108,6 +108,7 @@ defmodule Kirbs.Montonio.OrderShipmentHandler do
       shipment_status: event.status || order.shipment_status,
       tracking_number: List.first(event.tracking_numbers) || order.tracking_number,
       tracking_url: List.first(event.tracking_links) || order.tracking_url,
+      drop_off_pin: List.first(event[:drop_off_pins] || []) || order.drop_off_pin,
       shipment_label_url: event.label_file_url || order.shipment_label_url,
       shipment_error: error(order, event)
     }

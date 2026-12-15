@@ -203,8 +203,7 @@ defmodule KirbsWeb.OrdersLive.Show do
         {:label, "Prepare the label", "The shipment exists. Prepare the label PDF."}
 
       true ->
-        {:drop_off, "Print the label and drop the parcel off",
-         "Stick the label on the parcel and take it to any #{carrier(order)} parcel machine. The order moves to shipped when Montonio reports it in transit."}
+        {:drop_off, "Print the label and drop the parcel off", drop_off_hint(order)}
     end
   end
 
@@ -223,6 +222,23 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   defp next_step(%{status: :cancelled} = order),
     do: {:cancelled, "Cancelled", order.cancel_reason || "The items were released."}
+
+  defp drop_off_hint(%{delivery_method: :smartposti_parcel_machine, drop_off_pin: pin})
+       when is_binary(pin) do
+    "Stick the label on the parcel. At a SmartPosti machine with a touchscreen (keypad-only machines don't work), choose Send parcel and enter the drop-off code #{pin}. The order moves to shipped when Montonio reports it in transit."
+  end
+
+  defp drop_off_hint(%{delivery_method: :smartposti_parcel_machine}) do
+    "This shipment has no SmartPosti drop-off code, so a parcel machine won't accept it. Book a SmartPosti courier pickup in the Montonio partner system, or hand it to a SmartPosti courier."
+  end
+
+  defp drop_off_hint(%{drop_off_pin: pin} = order) when is_binary(pin) do
+    "Stick the label on the parcel and take it to any #{carrier(order)} parcel machine. Drop-off code: #{pin}. The order moves to shipped when Montonio reports it in transit."
+  end
+
+  defp drop_off_hint(order) do
+    "Stick the label on the parcel and take it to any #{carrier(order)} parcel machine. The order moves to shipped when Montonio reports it in transit."
+  end
 
   defp carrier(%{pickup_point_carrier: carrier}) when is_binary(carrier), do: carrier
   defp carrier(%{delivery_method: method}) when not is_nil(method), do: Rates.label(method)
@@ -479,6 +495,12 @@ defmodule KirbsWeb.OrdersLive.Show do
                         {@order.tracking_number}
                       </a>
                       <span :if={!@order.tracking_url}>{@order.tracking_number}</span>
+                    </span>
+                  </p>
+                  <p :if={@order.drop_off_pin} id="drop-off-pin" class="mt-1">
+                    Drop-off code:
+                    <span class="font-mono text-lg font-bold tracking-widest">
+                      {@order.drop_off_pin}
                     </span>
                   </p>
                   <p :if={is_nil(@order.montonio_shipment_id)} class="text-base-content/70">

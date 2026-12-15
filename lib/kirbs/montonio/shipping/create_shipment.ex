@@ -7,7 +7,9 @@ defmodule Kirbs.Montonio.Shipping.CreateShipment do
       %{
         merchant_reference: "ORD-1",
         montonio_order_uuid: "...",          # optional, links to the payment
-        shipping_method: %{type: :pickup_point, id: "<pickup point uuid>"},
+        shipping_method: %{type: :pickup_point, id: "<pickup point uuid>", locker_size: :m},
+        # locker_size (:xs | :s | :m | :l | :xl, optional): SmartPosti only issues a
+        # drop-off door code (`dropOffPin`) when it is set (or the contract has a default).
         # or %{type: :courier, id: "<courier service uuid>"}
         parcels: [%{weight: 1.2, length: nil, width: nil, height: nil}],  # kg / cm
         receiver: %{name:, email:, phone_country: "+372", phone_number:,
@@ -51,10 +53,12 @@ defmodule Kirbs.Montonio.Shipping.CreateShipment do
   defp build_payload(params) do
     %{
       "receiver" => contact(params.receiver),
-      "shippingMethod" => %{
-        "type" => method_type(params.shipping_method.type),
-        "id" => params.shipping_method.id
-      },
+      "shippingMethod" =>
+        reject_nil(%{
+          "type" => method_type(params.shipping_method.type),
+          "id" => params.shipping_method.id,
+          "lockerSize" => locker_size(params.shipping_method[:locker_size])
+        }),
       "parcels" => Enum.map(params.parcels, &parcel/1),
       "merchantReference" => Map.get(params, :merchant_reference),
       "montonioOrderUuid" => Map.get(params, :montonio_order_uuid),
@@ -67,6 +71,11 @@ defmodule Kirbs.Montonio.Shipping.CreateShipment do
 
   defp method_type(:pickup_point), do: "pickupPoint"
   defp method_type(:courier), do: "courier"
+
+  defp locker_size(nil), do: nil
+
+  defp locker_size(size) when size in [:xs, :s, :m, :l, :xl],
+    do: size |> Atom.to_string() |> String.upcase()
 
   defp parcel(parcel) do
     reject_nil(%{
@@ -122,7 +131,8 @@ defmodule Kirbs.Montonio.Shipping.CreateShipment do
        status: body["status"],
        carrier_code: get_in(body, ["shippingMethod", "carrierCode"]),
        tracking_numbers: parcels |> Enum.map(& &1["carrierParcelId"]) |> Enum.reject(&is_nil/1),
-       tracking_links: parcels |> Enum.map(& &1["trackingLink"]) |> Enum.reject(&is_nil/1)
+       tracking_links: parcels |> Enum.map(& &1["trackingLink"]) |> Enum.reject(&is_nil/1),
+       drop_off_pins: parcels |> Enum.map(& &1["dropOffPin"]) |> Enum.reject(&is_nil/1)
      }}
   end
 

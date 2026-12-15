@@ -33,6 +33,7 @@ defmodule Kirbs.Montonio.Shipping.VerifyWebhookPayload do
        status: data["status"],
        tracking_numbers: parcels |> Enum.map(& &1["carrierParcelId"]) |> Enum.reject(&is_nil/1),
        tracking_links: parcels |> Enum.map(& &1["trackingLink"]) |> Enum.reject(&is_nil/1),
+       drop_off_pins: parcels |> Enum.map(& &1["dropOffPin"]) |> Enum.reject(&is_nil/1),
        # ASSUMPTION: labelFile.* events carry the label file object in `data`.
        label_file_url: data["labelFileUrl"]
      }}

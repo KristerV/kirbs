@@ -142,7 +142,13 @@ defmodule Kirbs.Montonio.OrderFlowTest do
               "id" => "ship-1",
               "status" => "pending",
               "shippingMethod" => %{"carrierCode" => "omniva"},
-              "parcels" => [%{"carrierParcelId" => "CC1", "trackingLink" => "https://track/CC1"}]
+              "parcels" => [
+                %{
+                  "carrierParcelId" => "CC1",
+                  "trackingLink" => "https://track/CC1",
+                  "dropOffPin" => "1572803"
+                }
+              ]
             })
 
           {"POST", "/api/v2/label-files"} ->
@@ -161,7 +167,8 @@ defmodule Kirbs.Montonio.OrderFlowTest do
 
       assert body["shippingMethod"] == %{
                "type" => "pickupPoint",
-               "id" => "omniva-tallinn-ulemiste"
+               "id" => "omniva-tallinn-ulemiste",
+               "lockerSize" => "M"
              }
 
       assert body["merchantReference"] == order.reference
@@ -172,6 +179,7 @@ defmodule Kirbs.Montonio.OrderFlowTest do
       stored = Order.get!(order.id)
       assert stored.montonio_shipment_id == "ship-1"
       assert stored.tracking_number == "CC1"
+      assert stored.drop_off_pin == "1572803"
       assert stored.shipment_error == nil
 
       # idempotent: no second POST

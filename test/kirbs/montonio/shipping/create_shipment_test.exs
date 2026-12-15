@@ -54,6 +54,29 @@ defmodule Kirbs.Montonio.Shipping.CreateShipmentTest do
              CreateShipment.run(@params)
   end
 
+  test "sends the locker size and returns the drop-off pin" do
+    Req.Test.stub(Kirbs.Montonio, fn conn ->
+      {:ok, raw, conn} = Plug.Conn.read_body(conn)
+      body = Jason.decode!(raw)
+
+      assert body["shippingMethod"] == %{
+               "type" => "pickupPoint",
+               "id" => "pp-1",
+               "lockerSize" => "L"
+             }
+
+      Req.Test.json(conn, %{
+        "id" => "ship-2",
+        "status" => "registered",
+        "shippingMethod" => %{"carrierCode" => "smartpost"},
+        "parcels" => [%{"carrierParcelId" => "JJFI1", "dropOffPin" => "1572803"}]
+      })
+    end)
+
+    params = put_in(@params, [:shipping_method, :locker_size], :l)
+    assert {:ok, %{drop_off_pins: ["1572803"]}} = CreateShipment.run(params)
+  end
+
   test "validates input" do
     assert {:error, :missing_parcels} = CreateShipment.run(%{@params | parcels: []})
 
