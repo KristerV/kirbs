@@ -222,10 +222,13 @@ defmodule Kirbs.Resources.Order do
     # Admin cancels a paid, not yet shipped order and refunds the buyer
     # (`Kirbs.Services.Orders.RefundOrder` asks Montonio first and passes the refund in).
     # Also retries a refund Montonio rejected. Items stay sold (relist them by hand if needed).
-    # `cancel_reason` is the message the buyer gets in the refund email.
+    # `cancel_reason` is the message the buyer gets in the refund email. `email_buyer: false`
+    # skips that email (staff already wrote to the buyer themselves).
     update :refund do
       require_atomic? false
       accept [:cancel_reason, :montonio_refund_uuid, :refund_status]
+
+      argument :email_buyer, :boolean, default: true, allow_nil?: false
 
       validate fn changeset, _context ->
         case changeset.data do
@@ -242,7 +245,7 @@ defmodule Kirbs.Resources.Order do
       change Changes.ApplyRefundStatus
 
       change {Changes.RecordEvent, kind: :refund_recorded, summary: :refund}
-      change {Changes.EnqueueEmail, kind: :refunded}
+      change {Changes.EnqueueEmail, kind: :refunded}, where: [argument_equals(:email_buyer, true)]
     end
 
     # Montonio refund webhook: the refund's new status. A rejected refund tells the staff.

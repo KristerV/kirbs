@@ -5,7 +5,8 @@ defmodule Kirbs.Services.Orders.RefundOrder do
   (`Order.refund`, payment status `:refund_pending` until the refund webhook says SUCCESSFUL) and
   the buyer emailed `message` as the reason. With `by_hand: true` (money already sent back outside
   Montonio, e.g. by bank transfer), or for an order without a Montonio payment, Montonio is not
-  asked: the order is marked refunded and the buyer emailed.
+  asked: the order is marked refunded and the buyer emailed. `email_buyer: false` skips the
+  buyer email (staff already told the buyer themselves); `message` is then only the cancel reason.
 
   When Montonio refuses (e.g. the bank payment has not reached the settlement account yet, which
   takes about a business day) nothing changes: the refusal is logged on the order's timeline and
@@ -20,7 +21,8 @@ defmodule Kirbs.Services.Orders.RefundOrder do
          {:ok, order} <- Order.get(order_id),
          :ok <- ensure_refundable(order),
          {:ok, refund} <- request_refund(order, Keyword.get(opts, :by_hand, false)),
-         {:ok, order} <- record_refund(order, refund, message) do
+         {:ok, order} <-
+           record_refund(order, refund, message, Keyword.get(opts, :email_buyer, true)) do
       {:ok, order}
     end
   end
@@ -60,14 +62,19 @@ defmodule Kirbs.Services.Orders.RefundOrder do
     end
   end
 
-  defp record_refund(order, refund, message) do
+  defp record_refund(order, refund, message, email_buyer?) do
     attrs =
       case refund do
         nil ->
-          %{cancel_reason: message}
+          %{cancel_reason: message, email_buyer: email_buyer?}
 
         r ->
-          %{cancel_reason: message, montonio_refund_uuid: r.refund_uuid, refund_status: r.status}
+          %{
+            cancel_reason: message,
+            email_buyer: email_buyer?,
+            montonio_refund_uuid: r.refund_uuid,
+            refund_status: r.status
+          }
       end
 
     payload = if refund, do: refund.response, else: %{}

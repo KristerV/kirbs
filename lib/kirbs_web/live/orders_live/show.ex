@@ -33,6 +33,7 @@ defmodule KirbsWeb.OrdersLive.Show do
          |> assign_order(order)
          |> assign(:note_form, note_form())
          |> assign(:refund_form, refund_form())
+         |> assign(:refund_open?, false)
          |> assign(:ship_form, ship_form())
          |> assign_events()}
 
@@ -70,15 +71,32 @@ defmodule KirbsWeb.OrdersLive.Show do
     {:noreply, after_action(socket, result, "Cancelled")}
   end
 
+  def handle_event("open_refund", _params, socket),
+    do: {:noreply, assign(socket, refund_open?: true, refund_form: refund_form())}
+
+  def handle_event("close_refund", _params, socket),
+    do: {:noreply, assign(socket, :refund_open?, false)}
+
   def handle_event("refund", %{"refund" => %{"message" => message} = params}, socket) do
     by_hand? = params["by_hand"] == "true" or is_nil(socket.assigns.order.montonio_order_uuid)
-    result = RefundOrder.run(socket.assigns.order.id, message, by_hand: by_hand?)
+    email_buyer? = params["email_buyer"] != "false"
+
+    result =
+      RefundOrder.run(socket.assigns.order.id, message,
+        by_hand: by_hand?,
+        email_buyer: email_buyer?
+      )
 
     success =
-      if by_hand?,
-        do: "Marked refunded by hand and the buyer was emailed",
-        else: "Refund requested from Montonio and the buyer was emailed"
+      Enum.join(
+        [
+          if(by_hand?, do: "Marked refunded by hand", else: "Refund requested from Montonio"),
+          if(email_buyer?, do: "the buyer was emailed", else: "no email sent")
+        ],
+        ", "
+      )
 
+    socket = if match?({:ok, _}, result), do: assign(socket, :refund_open?, false), else: socket
     {:noreply, after_action(socket, result, success)}
   end
 
@@ -164,7 +182,8 @@ defmodule KirbsWeb.OrdersLive.Show do
       to_form(
         %{
           "message" => "Kahjuks selgus, et tellitud toode ei ole enam saadaval.",
-          "by_hand" => "false"
+          "by_hand" => "false",
+          "email_buyer" => "true"
         },
         as: :refund
       )
@@ -755,47 +774,17 @@ defmodule KirbsWeb.OrdersLive.Show do
                 >
                   Cancel
                 </button>
-                <details :if={refundable?(@order)} id="refund-panel" class="mt-2">
-                  <summary class="btn btn-ghost btn-sm text-error">
-                    {if @order.payment_status == :refund_failed,
-                      do: "Retry refund",
-                      else: "Cancel and refund"}
-                  </summary>
-                  <.form
-                    for={@refund_form}
-                    id="refund-form"
-                    phx-submit="refund"
-                    class="mt-3 space-y-2"
-                  >
-                    <p class="text-sm text-base-content/70">
-                      <%= if @order.montonio_order_uuid do %>
-                        Montonio refunds {money(
-                          @order.amount_paid_cents || @order.total_cents,
-                          @order.currency
-                        )} to the buyer's account.
-                      <% else %>
-                        No Montonio payment: send the money back by hand.
-                      <% end %>
-                      The buyer gets this message by email. The items stay sold.
-                    </p>
-                    <.input field={@refund_form[:message]} type="textarea" rows="3" />
-                    <.input
-                      :if={@order.montonio_order_uuid}
-                      field={@refund_form[:by_hand]}
-                      type="checkbox"
-                      label="I refunded it by hand (bank transfer): don't refund through Montonio"
-                    />
-                    <button
-                      id="refund"
-                      type="submit"
-                      phx-disable-with="Refunding..."
-                      data-confirm={"Cancel #{@order.reference} and refund the buyer?"}
-                      class="btn btn-error btn-sm"
-                    >
-                      Cancel and refund
-                    </button>
-                  </.form>
-                </details>
+                <button
+                  :if={refundable?(@order)}
+                  id="open-refund"
+                  type="button"
+                  phx-click="open_refund"
+                  class="btn btn-ghost btn-sm text-error"
+                >
+                  {if @order.payment_status == :refund_failed,
+                    do: "Retry refund",
+                    else: "Cancel and refund"}
+                </button>
               </div>
             </div>
 
@@ -835,6 +824,94 @@ defmodule KirbsWeb.OrdersLive.Show do
             </div>
           </div>
         </div>
+      </div>
+      <div
+        :if={@refund_open? and refundable?(@order)}
+        id="refund-modal"
+        class="modal modal-open"
+        role="dialog"
+        aria-labelledby="refund-modal-title"
+        phx-window-keydown="close_refund"
+        phx-key="escape"
+      >
+        <div class="modal-box max-w-lg">
+          <h3 id="refund-modal-title" class="text-lg font-bold">
+            Cancel and refund {@order.reference}
+          </h3>
+          <p class="mt-1 text-sm text-base-content/70">
+            {money(@order.amount_paid_cents || @order.total_cents, @order.currency)} · {@order.buyer_name} · the items stay sold
+          </p>
+          <.form for={@refund_form} id="refund-form" phx-submit="refund" class="mt-5 space-y-4">
+            <div :if={@order.montonio_order_uuid} class="space-y-2">
+              <div class="text-sm font-semibold">How does the money go back?</div>
+              <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-300 p-3 transition has-checked:border-error has-checked:bg-error/5">
+                <input
+                  type="radio"
+                  name={@refund_form[:by_hand].name}
+                  value="false"
+                  checked={@refund_form[:by_hand].value != "true"}
+                  class="radio radio-sm radio-error mt-0.5"
+                />
+                <span class="text-sm">
+                  <span class="font-medium">Refund through Montonio</span>
+                  <span class="block text-base-content/60">
+                    Montonio sends the money back to the buyer's account.
+                  </span>
+                </span>
+              </label>
+              <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-300 p-3 transition has-checked:border-error has-checked:bg-error/5">
+                <input
+                  type="radio"
+                  name={@refund_form[:by_hand].name}
+                  value="true"
+                  checked={@refund_form[:by_hand].value == "true"}
+                  class="radio radio-sm radio-error mt-0.5"
+                />
+                <span class="text-sm">
+                  <span class="font-medium">Already refunded by hand</span>
+                  <span class="block text-base-content/60">
+                    Bank transfer etc. Only marks it refunded, Montonio is not touched.
+                  </span>
+                </span>
+              </label>
+            </div>
+            <p :if={is_nil(@order.montonio_order_uuid)} class="text-sm text-base-content/70">
+              No Montonio payment: send the money back by hand.
+            </p>
+
+            <.input
+              field={@refund_form[:message]}
+              type="textarea"
+              rows="3"
+              label="Reason (kept as the cancel reason)"
+            />
+            <.input
+              field={@refund_form[:email_buyer]}
+              type="checkbox"
+              label="Email the buyer this reason"
+            />
+
+            <div class="modal-action">
+              <button
+                id="close-refund"
+                type="button"
+                phx-click="close_refund"
+                class="btn btn-ghost btn-sm"
+              >
+                Back
+              </button>
+              <button
+                id="refund"
+                type="submit"
+                phx-disable-with="Saving..."
+                class="btn btn-error btn-sm"
+              >
+                Cancel and refund
+              </button>
+            </div>
+          </.form>
+        </div>
+        <div class="modal-backdrop" phx-click="close_refund"></div>
       </div>
     </div>
     """

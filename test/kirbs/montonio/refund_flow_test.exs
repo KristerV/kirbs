@@ -78,6 +78,7 @@ defmodule Kirbs.Montonio.RefundFlowTest do
 
   defp refund_via_page(order, message \\ "Toode on kahjuks otsas.") do
     {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
+    view |> element("#open-refund") |> render_click()
     view |> form("#refund-form", refund: %{message: message}) |> render_submit()
     view
   end
@@ -121,7 +122,8 @@ defmodule Kirbs.Montonio.RefundFlowTest do
     assert :order_refunded in categories(order)
     assert Ash.get!(Item, item.id).status == :sold
     assert has_element?(view, "#refund-status", "PENDING")
-    refute has_element?(view, "#refund-form")
+    refute has_element?(view, "#refund-modal")
+    refute has_element?(view, "#open-refund")
   end
 
   test "a refund Montonio refuses changes nothing and is logged", %{conn: conn} do
@@ -178,6 +180,7 @@ defmodule Kirbs.Montonio.RefundFlowTest do
 
     {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
     refute has_element?(view, "#mark-paid")
+    view |> element("#open-refund") |> render_click()
     view |> form("#refund-form", refund: %{message: "Proovime uuesti."}) |> render_submit()
 
     assert_received {:refund_request, "/api/refunds", _}
@@ -193,6 +196,7 @@ defmodule Kirbs.Montonio.RefundFlowTest do
     stub_refund(self(), {:ok, "PENDING"})
 
     {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
+    view |> element("#open-refund") |> render_click()
 
     view
     |> form("#refund-form", refund: %{message: "Toode on otsas.", by_hand: "true"})
@@ -205,6 +209,27 @@ defmodule Kirbs.Montonio.RefundFlowTest do
     assert refunded.montonio_refund_uuid == nil
     assert refunded.refunded_at
     assert :order_refunded in categories(order)
+  end
+
+  test "refunded by hand without emailing the buyer sends no refund email", %{conn: conn} do
+    {order, _} = paid_order(conn)
+    stub_refund(self(), {:ok, "PENDING"})
+
+    {:ok, view, _} = live(admin_conn(build_conn()), ~p"/orders/#{order.id}")
+    view |> element("#open-refund") |> render_click()
+    assert has_element?(view, "#refund-modal")
+
+    view
+    |> form("#refund-form",
+      refund: %{message: "Toode on otsas.", by_hand: "true", email_buyer: "false"}
+    )
+    |> render_submit()
+
+    refute_received {:refund_request, _, _}
+    refunded = Order.get!(order.id)
+    assert refunded.payment_status == :refunded
+    refute :order_refunded in categories(order)
+    refute has_element?(view, "#refund-modal")
   end
 
   test "a refunded order is never marked paid again", %{conn: conn} do
