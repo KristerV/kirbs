@@ -19,14 +19,27 @@ function loadPixel(pixelId) {
   window.fbq("init", pixelId)
 }
 
+function seen(key) {
+  try { return localStorage.getItem(key) !== null } catch (_) { return false }
+}
+
+function remember(key) {
+  try { localStorage.setItem(key, "1") } catch (_) {}
+}
+
 export const MetaPixel = {
   mounted() {
     const pixelId = this.el.dataset.pixelId
     if (!pixelId) return
     loadPixel(pixelId)
     window.fbq("track", "PageView")
-    this.handleEvent("meta_pixel", ({event, data}) => {
-      window.fbq("track", event, data || {})
+    this.handleEvent("meta_pixel", ({event, data, event_id}) => {
+      if (!event_id) return window.fbq("track", event, data || {})
+      // One send per event id per browser, so reloading the order page doesn't repeat Purchase.
+      const key = `meta_pixel:${event}:${event_id}`
+      if (seen(key)) return
+      window.fbq("track", event, data || {}, {eventID: event_id})
+      remember(key)
     })
   },
 }

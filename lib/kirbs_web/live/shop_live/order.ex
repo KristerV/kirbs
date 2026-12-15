@@ -2,12 +2,19 @@ defmodule KirbsWeb.ShopLive.Order do
   @moduledoc """
   Order confirmation / status page `/order/:token`. The unguessable token is the only
   credential, so the page is `noindex` and shows what the buyer already knows.
+
+  Sends the Meta pixel `Purchase` once the order shows as paid (on arrival or when the poll
+  catches Montonio's webhook), deduplicated per browser by the order id.
   """
   use KirbsWeb, :live_view
 
   alias Kirbs.Resources.Order
   alias Kirbs.Shipping.Rates
   alias KirbsWeb.Shop.Labels
+  alias KirbsWeb.Track
+
+  # Past this, an old order reopened from an email is not a fresh conversion.
+  @purchase_window_seconds 7 * 24 * 3600
 
   def mount(%{"token" => token}, _session, socket) do
     case Order.get_by_token(token, not_found_error?: false) do
@@ -17,6 +24,8 @@ defmodule KirbsWeb.ShopLive.Order do
          |> assign(:order, order)
          |> assign(:page_title, "Tellimus #{order.reference} | Kirbs")
          |> assign(:meta, %{robots: "noindex,nofollow"})
+         |> assign(:purchase_tracked?, false)
+         |> track_purchase()
          |> poll()}
 
       _ ->
@@ -27,10 +36,38 @@ defmodule KirbsWeb.ShopLive.Order do
   # Montonio confirms via webhook, possibly after the buyer is back: poll until it settles.
   def handle_info(:refresh, socket) do
     case Order.get_by_token(socket.assigns.order.token, not_found_error?: false) do
-      {:ok, %Order{} = order} -> {:noreply, socket |> assign(:order, order) |> poll()}
-      _ -> {:noreply, socket}
+      {:ok, %Order{} = order} ->
+        {:noreply, socket |> assign(:order, order) |> track_purchase() |> poll()}
+
+      _ ->
+        {:noreply, socket}
     end
   end
+
+  defp track_purchase(%{assigns: %{purchase_tracked?: true}} = socket), do: socket
+
+  defp track_purchase(socket) do
+    order = socket.assigns.order
+
+    if connected?(socket) and recently_paid?(order) do
+      socket
+      |> Track.pixel(:paid, %{
+        event_id: order.id,
+        value: (order.amount_paid_cents || order.total_cents) / 100,
+        currency: "EUR",
+        content_ids: Enum.map(order.order_items, & &1.item_id)
+      })
+      |> assign(:purchase_tracked?, true)
+    else
+      socket
+    end
+  end
+
+  defp recently_paid?(%Order{status: status, paid_at: %DateTime{} = paid_at})
+       when status in [:paid, :shipped, :delivered],
+       do: DateTime.diff(DateTime.utc_now(), paid_at) < @purchase_window_seconds
+
+  defp recently_paid?(_), do: false
 
   defp poll(socket) do
     order = socket.assigns.order

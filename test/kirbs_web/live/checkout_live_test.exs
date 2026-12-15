@@ -336,6 +336,23 @@ defmodule KirbsWeb.CheckoutLiveTest do
       refute has_element?(view, "#montonio-awaiting")
     end
 
+    test "pushes the Meta Purchase once the order is paid", %{conn: conn, token: token} do
+      Application.put_env(:kirbs, :meta_pixel, enabled: true, pixel_id: "123456")
+      on_exit(fn -> Application.delete_env(:kirbs, :meta_pixel) end)
+
+      {:ok, order} = Order.get_by_token(token)
+      {:ok, view, _html} = live(conn, ~p"/order/#{token}")
+      refute_push_event(view, "meta_pixel", %{event: "Purchase"})
+
+      {:ok, _} = Order.mark_paid(order)
+      send(view.pid, :refresh)
+
+      order_id = order.id
+      assert_push_event(view, "meta_pixel", %{event: "Purchase", event_id: ^order_id, data: data})
+      assert data["currency"] == "EUR"
+      assert data["value"] == order.total_cents / 100
+    end
+
     test "unknown tokens redirect", %{conn: conn} do
       assert {:error, {:live_redirect, %{to: "/"}}} = live(conn, ~p"/order/nope")
     end

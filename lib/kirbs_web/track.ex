@@ -42,6 +42,17 @@ defmodule KirbsWeb.Track do
     conn
   end
 
+  @doc """
+  Push only the Meta pixel event for `name`, without recording a funnel event. For events
+  the server already records elsewhere, e.g. `:paid` (see `Order.Changes.TrackPaid`).
+  An `:event_id` in the metadata becomes the pixel `eventID`, which the hook also uses to
+  send each event id at most once per browser.
+  """
+  def pixel(socket, name, metadata \\ %{}) when is_atom(name) do
+    {_, meta_name} = Map.fetch!(@events, name)
+    push_meta(socket, meta_name, metadata)
+  end
+
   @doc "Configured Meta pixel id, or nil when disabled (the default)."
   def meta_pixel_id do
     config = Application.get_env(:kirbs, :meta_pixel, [])
@@ -53,7 +64,8 @@ defmodule KirbsWeb.Track do
     if socket.assigns[:meta_pixel_id] && Phoenix.LiveView.connected?(socket) do
       Phoenix.LiveView.push_event(socket, "meta_pixel", %{
         event: meta_name,
-        data: pixel_data(metadata)
+        data: pixel_data(metadata),
+        event_id: metadata[:event_id]
       })
     else
       socket

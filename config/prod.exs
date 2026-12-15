@@ -7,6 +7,9 @@ import Config
 # before starting your production server.
 config :kirbs, KirbsWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
+# Meta pixel "Kirbs.ee" (dataset in the Tap OU business, ad account Kirbs.ee).
+config :kirbs, :meta_pixel, enabled: true, pixel_id: "1465559365212652"
+
 # Configures Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Req
 
