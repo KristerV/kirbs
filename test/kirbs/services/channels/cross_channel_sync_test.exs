@@ -162,6 +162,21 @@ defmodule Kirbs.Services.Channels.CrossChannelSyncTest do
 
       assert {:ok, %{marked_sold: 0, marked_available: 0}} = RepairKirbsStatus.run()
     end
+
+    test "leaves a lost item off the shop", %{item: item} do
+      {:ok, sold} = MarkSoldOnKirbs.run(%{item_id: item.id, sold_price: Decimal.new(12)})
+      {:ok, lost} = Item.mark_lost(sold)
+      assert lost.status == :lost
+
+      assert {:ok, %{marked_available: 0}} = RepairKirbsStatus.run()
+      assert Item.get!(item.id).kirbs_status == :sold
+    end
+  end
+
+  describe "Item.mark_lost" do
+    test "only a sold item can be lost", %{item: item} do
+      assert {:error, _} = Item.mark_lost(item)
+    end
   end
 
   describe "PublishReviewedToShop" do

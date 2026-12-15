@@ -823,5 +823,6 @@ defmodule KirbsWeb.BagLive.Show do
   defp status_badge_class(:uploaded_to_yaga), do: "badge-success"
   defp status_badge_class(:reviewed), do: "badge-info"
   defp status_badge_class(:upload_failed), do: "badge-error"
+  defp status_badge_class(:lost), do: "badge-warning"
   defp status_badge_class(_), do: ""
 end

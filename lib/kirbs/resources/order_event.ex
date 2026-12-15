@@ -82,6 +82,7 @@ defmodule Kirbs.Resources.OrderEvent do
                     :refund_recorded,
                     :refund_webhook,
                     :packing,
+                    :item_lost,
                     :manual_note,
                     :error
                   ]

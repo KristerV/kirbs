@@ -5,7 +5,8 @@ defmodule KirbsWeb.OrdersShowLiveTest do
   import Phoenix.LiveViewTest
   import Kirbs.ShopFixtures
 
-  alias Kirbs.Resources.{Order, OrderEvent}
+  alias Kirbs.Accounting
+  alias Kirbs.Resources.{Item, Order, OrderEvent}
 
   setup do
     seed_shop!()
@@ -138,6 +139,34 @@ defmodule KirbsWeb.OrdersShowLiveTest do
              Kirbs.Resources.Notification.list_for_order!(order.id),
              & &1.category
            )
+  end
+
+  test "an item of a refunded order can be marked lost", %{conn: conn, order: order, item: item} do
+    {:ok, order} = Order.mark_paid(order)
+    {:ok, order} = Order.refund(order, %{cancel_reason: "ei leia"})
+    [order_item] = Ash.load!(order, :order_items).order_items
+
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+    refute has_element?(view, "#lost-#{order_item.id}")
+
+    view |> element("#mark-lost-#{order_item.id}") |> render_click()
+
+    lost = Item.get!(item.id)
+    assert lost.status == :lost
+    assert lost.kirbs_status == :sold
+    assert is_nil(lost.sold_price) and is_nil(lost.sold_at)
+    assert Decimal.equal?(Accounting.client_share(lost), 0)
+    assert has_element?(view, "#lost-#{order_item.id}")
+    refute has_element?(view, "#mark-lost-#{order_item.id}")
+    assert Enum.any?(OrderEvent.list_for_order!(order.id), &(&1.kind == :item_lost))
+  end
+
+  test "items of an open order have no lost button", %{conn: conn, order: order} do
+    {:ok, order} = Order.mark_paid(order)
+    [order_item] = Ash.load!(order, :order_items).order_items
+
+    {:ok, view, _} = live(admin_conn(conn), ~p"/orders/#{order.id}")
+    refute has_element?(view, "#mark-lost-#{order_item.id}")
   end
 
   test "unknown order redirects back", %{conn: conn} do

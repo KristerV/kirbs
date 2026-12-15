@@ -43,6 +43,7 @@ defmodule Kirbs.Resources.Item do
     define :list_by_category, args: [:category_id]
     define :mark_sold
     define :mark_unsold
+    define :mark_lost
     define :search
     define :facets, args: [:params]
     define :landing_page, args: [:params, :limit]
@@ -188,6 +189,21 @@ defmodule Kirbs.Resources.Item do
       change set_attribute(:kirbs_status, :sold)
       change {Kirbs.Resources.Item.Changes.SyncListingStatus, listing_status: :sold}
       change load(@listing_fields)
+    end
+
+    # A sold item that turned out to be lost (e.g. not found when packing, order refunded).
+    # Neither a sale nor owed to the client: payouts and sales stats only count :sold.
+    # kirbs_status stays :sold so it never comes back on the shop.
+    update :mark_lost do
+      accept []
+      require_atomic? false
+
+      validate attribute_equals(:status, :sold), message: "only a sold item can be marked lost"
+
+      change set_attribute(:status, :lost)
+      change set_attribute(:kirbs_status, :sold)
+      change set_attribute(:sold_price, nil)
+      change set_attribute(:sold_at, nil)
     end
 
     update :mark_unsold do
@@ -400,13 +416,14 @@ defmodule Kirbs.Resources.Item do
       filter expr(bag_id == ^arg(:bag_id) and status == :reviewed and is_nil(published_at))
     end
 
-    # Repair queries: status and kirbs_status must agree on "sold".
+    # Repair queries: status and kirbs_status must agree on "sold" (a lost item keeps
+    # kirbs_status :sold so it stays off the shop).
     read :list_sold_with_stale_kirbs_status do
       filter expr(status == :sold and kirbs_status != :sold)
     end
 
     read :list_kirbs_sold_with_stale_status do
-      filter expr(status != :sold and kirbs_status == :sold)
+      filter expr(status not in [:sold, :lost] and kirbs_status == :sold)
     end
 
     read :get_by_bag do
@@ -522,6 +539,7 @@ defmodule Kirbs.Resources.Item do
                     :ai_processed,
                     :reviewed,
                     :sold,
+                    :lost,
                     :discarded
                   ]
     end

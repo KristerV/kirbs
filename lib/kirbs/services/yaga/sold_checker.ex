@@ -237,6 +237,10 @@ defmodule Kirbs.Services.Yaga.SoldChecker do
       nil ->
         {:ok, :not_found}
 
+      # Lost after it sold on kirbs: whatever Yaga shows, it is not ours to sell or count.
+      _ when item.status == :lost ->
+        {:ok, :no_change}
+
       # Sold on kirbs: Yaga may still list it as published until the delist job hides it,
       # which must not flip the item back to unsold. (If Yaga also reports a sale, that is
       # a double sale for the owner to resolve; we keep the kirbs sale.)

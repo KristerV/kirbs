@@ -1,6 +1,6 @@
 defmodule Kirbs.Resources.Item.Changes.ProtectLifecycleStatus do
   @moduledoc """
-  Prevents an item's lifecycle status from being demoted once it is sold/discarded
+  Prevents an item's lifecycle status from being demoted once it is sold/lost/discarded
   or live on a sales channel. Only explicit transitions (mark sold, clear_ai_data)
   should move it back.
 
@@ -11,7 +11,7 @@ defmodule Kirbs.Resources.Item.Changes.ProtectLifecycleStatus do
 
   alias Kirbs.Resources.YagaListing
 
-  @protected [:sold, :discarded]
+  @protected [:sold, :lost, :discarded]
   @demotions [:pending, :ai_processed]
 
   @impl true

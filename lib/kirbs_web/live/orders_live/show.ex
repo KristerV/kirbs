@@ -8,11 +8,21 @@ defmodule KirbsWeb.OrdersLive.Show do
 
   alias Kirbs.Notifications.Categories
   alias Kirbs.Resources.{Notification, Order, OrderEvent, OrderItem}
-  alias Kirbs.Services.Orders.{CreateMontonioShipment, FetchMontonioLabel, RefundOrder}
+
+  alias Kirbs.Services.Orders.{
+    CreateMontonioShipment,
+    FetchMontonioLabel,
+    MarkItemLost,
+    RefundOrder
+  }
+
   alias Kirbs.Shipping.Rates
   alias KirbsWeb.Shop.Labels
 
   @load [order_items: [item: [:images, bag: :client]]]
+
+  # Permanent SmartPosti code for the shop's Montonio contract, valid for every shipment.
+  @smartposti_merchant_code "9435896"
 
   def mount(%{"id" => id}, _session, socket) do
     case fetch_order(id) do
@@ -70,6 +80,11 @@ defmodule KirbsWeb.OrdersLive.Show do
         else: "Refund requested from Montonio and the buyer was emailed"
 
     {:noreply, after_action(socket, result, success)}
+  end
+
+  def handle_event("mark_lost", %{"id" => order_item_id}, socket) do
+    result = MarkItemLost.run(socket.assigns.order.id, order_item_id)
+    {:noreply, after_action(socket, result, "Marked lost: no longer a sale, not paid out")}
   end
 
   def handle_event("create_shipment", _params, socket) do
@@ -233,17 +248,17 @@ defmodule KirbsWeb.OrdersLive.Show do
        when is_binary(o.montonio_order_uuid),
        do:
          {:cancelled, "Cancelled, refunded by hand",
-          "Refunded outside Montonio (e.g. bank transfer), so don't refund it in Montonio too. The items stay sold; relist them by hand if needed."}
+          "Refunded outside Montonio (e.g. bank transfer), so don't refund it in Montonio too. The items stay sold: relist them by hand, or mark a lost one Lost under Items."}
 
   defp next_step(%{status: :cancelled, payment_status: :refunded, montonio_refund_uuid: nil}),
     do:
       {:cancelled, "Cancelled, refund by hand",
-       "No Montonio payment to refund: send the money back yourself. The items stay sold; relist them by hand if needed."}
+       "No Montonio payment to refund: send the money back yourself. The items stay sold: relist them by hand, or mark a lost one Lost under Items."}
 
   defp next_step(%{status: :cancelled, payment_status: :refunded}),
     do:
       {:cancelled, "Cancelled and refunded",
-       "Montonio refunded the buyer. The items stay sold; relist them by hand if needed."}
+       "Montonio refunded the buyer. The items stay sold: relist them by hand, or mark a lost one Lost under Items."}
 
   defp next_step(%{status: :cancelled, payment_status: :refund_pending} = order),
     do:
@@ -264,7 +279,7 @@ defmodule KirbsWeb.OrdersLive.Show do
   end
 
   defp drop_off_hint(%{delivery_method: :smartposti_parcel_machine}) do
-    "This shipment has no SmartPosti drop-off code, so a parcel machine won't accept it. Book a SmartPosti courier pickup in the Montonio partner system, or hand it to a SmartPosti courier."
+    "Stick the label on the parcel. At a SmartPosti machine with a touchscreen (keypad-only machines don't work, in Saue use the one in Rimi), choose Send parcel, scan the label or enter the tracking number, and use the shop's permanent code #{@smartposti_merchant_code}. The order moves to shipped when Montonio reports it in transit."
   end
 
   defp drop_off_hint(%{drop_off_pin: pin} = order) when is_binary(pin) do
@@ -473,6 +488,23 @@ defmodule KirbsWeb.OrdersLive.Show do
                         {oi.item.bag.client.name}
                       </p>
                       <p class="font-bold mt-1">{Labels.cents(oi.price_cents)}</p>
+                      <span
+                        :if={oi.item.status == :lost}
+                        id={"lost-#{oi.id}"}
+                        class="badge badge-warning badge-sm mt-1"
+                      >
+                        lost
+                      </span>
+                      <button
+                        :if={@order.status == :cancelled and oi.item.status == :sold}
+                        id={"mark-lost-#{oi.id}"}
+                        phx-click="mark_lost"
+                        phx-value-id={oi.id}
+                        data-confirm={"Mark #{oi.title} as lost? It stops counting as a sale and the client is not paid for it."}
+                        class="btn btn-ghost btn-xs text-warning mt-1"
+                      >
+                        Lost
+                      </button>
                     </div>
                   </li>
                 </ul>
