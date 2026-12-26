@@ -280,6 +280,26 @@ defmodule KirbsWeb.ShopLiveTest do
       assert has_element?(view, "#chip-brand", "Reima, H&M")
     end
 
+    test "size and season stay visible, other filters are collapsed until used", %{conn: conn} do
+      item!(bag!(), %{size: "98/104", category: "lapsed-valisriided-joped"})
+      item!(bag!(), %{size: "25", category: "lapsed-valisriided-joped"})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#quick-filters #facet-season")
+      assert has_element?(view, ~s(#sizes-clothing [id="facet-size-98/104"]))
+      assert has_element?(view, "#sizes-other:not([open]) #facet-size-25")
+      refute has_element?(view, "#filters-panel #facet-size")
+      refute has_element?(view, "#filters-panel details[open]")
+
+      {:ok, view, _html} = live(conn, ~p"/?size=25&brand=Reima")
+      assert has_element?(view, "#sizes-other[open]")
+      assert has_element?(view, "#facet-brand[open]")
+
+      {:ok, view, _html} = live(conn, ~p"/k/valisriided")
+      assert has_element?(view, "#filter-categories[open]")
+    end
+
     test "legacy condition param is ignored", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/?condition=good")
       assert has_element?(view, "#shop-items article", "Reima")

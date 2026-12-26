@@ -439,6 +439,19 @@ defmodule KirbsWeb.ShopLive.Index do
   defp facet_label(key, value) when key in @enum_filters, do: Labels.label(key, value)
   defp facet_label(_key, value), do: to_string(value)
 
+  # Children's height sizes ("98/104", "110") first-class; months, shoe sizes and the like
+  # apart. Returns `{clothing, other}`, both sorted.
+  defp split_sizes(links) do
+    links |> sorted_sizes() |> Enum.split_with(fn {value, _, _} -> height_size?(value) end)
+  end
+
+  defp height_size?(size) do
+    case Regex.run(~r/^(\d{2,3})(\/\d{2,3})?$/, size) do
+      [_, from | _] -> String.to_integer(from) >= 50
+      nil -> false
+    end
+  end
+
   defp sorted_sizes(links) do
     Enum.sort_by(links, fn {_value, label, _count} ->
       case Integer.parse(label) do
@@ -446,6 +459,53 @@ defmodule KirbsWeb.ShopLive.Index do
         :error -> {1, 0, label}
       end
     end)
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :open, :boolean, default: false, doc: "initial state; the visitor's toggling is kept"
+  slot :inner_block, required: true
+
+  defp filter_section(assigns) do
+    ~H"""
+    <details id={@id} open={@open} phx-mounted={JS.ignore_attributes("open")} class="group">
+      <summary class="flex cursor-pointer list-none items-center justify-between py-3 text-sm font-bold text-stone-700 transition-colors hover:text-orange-600 [&::-webkit-details-marker]:hidden">
+        {@title}
+        <.icon
+          name="hero-chevron-down-micro"
+          class="size-4 text-stone-400 transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <div class="pb-4">{render_slot(@inner_block)}</div>
+    </details>
+    """
+  end
+
+  attr :value, :string, required: true
+  attr :label, :string, required: true
+  attr :count, :integer, required: true
+  attr :selected, :boolean, required: true
+  attr :patch, :string, required: true
+
+  defp size_link(assigns) do
+    ~H"""
+    <.link
+      id={"facet-size-#{@value}"}
+      patch={@patch}
+      title={"#{@count} eset"}
+      aria-pressed={to_string(@selected)}
+      class={[
+        "inline-flex min-w-10 items-center justify-center rounded-lg border px-3 py-2 text-sm font-semibold transition lg:px-2.5 lg:py-1",
+        if(@selected,
+          do: "border-orange-500 bg-orange-500 text-white",
+          else:
+            "border-orange-200 bg-white text-stone-600 hover:border-orange-400 hover:text-orange-600"
+        )
+      ]}
+    >
+      {@label}
+    </.link>
+    """
   end
 
   # Category navigation: families of the current audience (only those with items), the

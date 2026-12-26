@@ -37,110 +37,68 @@
     </.form>
   </div>
 
-  <div class="grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-    <aside id="shop-filters" class="lg:sticky lg:top-20 lg:self-start">
-      <button
-        id="filters-toggle"
-        type="button"
-        phx-click={JS.toggle(to: "#filters-panel")}
-        class="mb-3 flex w-full items-center justify-between rounded-full border border-orange-200 bg-white px-5 py-2.5 text-sm font-bold text-stone-700 lg:hidden"
-      >
-        <span class="flex items-center gap-2">
-          <.icon name="hero-adjustments-horizontal" class="size-5 text-orange-500" /> Filtrid
-        </span>
-        <.icon name="hero-chevron-down-micro" class="size-4" />
-      </button>
-
-      <div id="filters-panel" class="hidden space-y-6 lg:block">
-        <%!-- Category navigation --%>
-        <% audiences = CategoryTree.audiences(@tree, @category_counts) %>
-        <nav id="category-nav" aria-label="Kategooriad">
+  <div class="grid gap-3 lg:gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <aside
+      id="shop-filters"
+      class="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-2"
+    >
+      <%!-- Size and season stay visible everywhere; the rest is behind the toggle / collapsed --%>
+      <div id="quick-filters" class="mb-3 space-y-2 lg:mb-6 lg:space-y-6">
+        <section :if={@facets.size != [] or @filters[:size]} id="facet-size">
+          <% {clothing, other} = split_sizes(facet_links(@facets, :size, @filters)) %>
+          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
+            Lapse suurus
+          </h3>
           <ul
-            :if={length(audiences) > 1}
-            id="audience-switcher"
-            class="mb-3 flex flex-wrap gap-1.5"
+            :if={clothing != []}
+            id="sizes-clothing"
+            class="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:pb-0"
           >
-            <li :for={audience <- audiences}>
-              <.link
-                id={"audience-#{audience.slug}"}
-                patch={audience_path(@tree, audience, @filters)}
-                class={[
-                  "inline-flex rounded-full border px-3 py-1 text-sm transition",
-                  if(CategoryTree.audience(@tree, @category).id == audience.id,
-                    do: "border-orange-500 bg-orange-500 font-bold text-white",
-                    else: "border-orange-200 bg-white text-stone-600 hover:border-orange-400"
-                  )
-                ]}
-              >
-                {audience.name_et}
-              </.link>
+            <li :for={{value, label, count} <- clothing} class="shrink-0">
+              <.size_link
+                value={value}
+                label={label}
+                count={count}
+                selected={selected?(@filters, :size, value)}
+                patch={shop_path(@tree, @category, toggle_value(@filters, :size, value))}
+              />
             </li>
           </ul>
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-            Kategooriad
-          </h3>
-          <.link
-            :if={@category}
-            id="category-nav-all"
-            patch={shop_path(@tree, nil, @filters)}
-            class="mb-1 flex items-center gap-1 text-sm text-stone-500 transition-colors hover:text-orange-600"
+          <details
+            :if={other != []}
+            id="sizes-other"
+            open={Enum.any?(other, fn {value, _, _} -> selected?(@filters, :size, value) end)}
+            phx-mounted={JS.ignore_attributes("open")}
+            class="group mt-2"
           >
-            <.icon name="hero-arrow-left-micro" class="size-4" /> Kõik tooted
-          </.link>
-          <ul class="space-y-0.5">
-            <%= for {family, children} <- category_nav(@tree, @category, @category_counts) do %>
-              <li>
-                <.link
-                  id={"category-link-#{family.slug}"}
-                  patch={shop_path(@tree, family, @filters)}
-                  class={[
-                    "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition-colors",
-                    if(@category && family.id == @category.id,
-                      do: "bg-orange-100 font-bold text-orange-700",
-                      else: "text-stone-600 hover:bg-orange-50 hover:text-orange-600"
-                    )
-                  ]}
-                >
-                  <span>{family.name_et}</span>
-                  <span class="text-xs text-stone-400">
-                    {Map.get(@category_counts, family.id, 0)}
-                  </span>
-                </.link>
-                <ul
-                  :if={children != []}
-                  class="ml-3 mt-0.5 space-y-0.5 border-l border-orange-100 pl-2"
-                >
-                  <li :for={child <- children}>
-                    <.link
-                      id={"category-link-#{child.slug}"}
-                      patch={shop_path(@tree, child, @filters)}
-                      class={[
-                        "flex items-center justify-between rounded-lg px-2.5 py-1 text-sm transition-colors",
-                        if(@category && child.id == @category.id,
-                          do: "bg-orange-100 font-bold text-orange-700",
-                          else: "text-stone-600 hover:bg-orange-50 hover:text-orange-600"
-                        )
-                      ]}
-                    >
-                      <span>{child.name_et}</span>
-                      <span class="text-xs text-stone-400">
-                        {Map.get(@category_counts, child.id, 0)}
-                      </span>
-                    </.link>
-                  </li>
-                </ul>
+            <summary class="flex cursor-pointer list-none items-center gap-1 text-sm text-stone-500 transition-colors hover:text-orange-600 [&::-webkit-details-marker]:hidden">
+              Jalatsid, beebid ja muud suurused
+              <.icon
+                name="hero-chevron-down-micro"
+                class="size-4 transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <ul class="mt-2 flex flex-wrap gap-1.5">
+              <li :for={{value, label, count} <- other}>
+                <.size_link
+                  value={value}
+                  label={label}
+                  count={count}
+                  selected={selected?(@filters, :size, value)}
+                  patch={shop_path(@tree, @category, toggle_value(@filters, :size, value))}
+                />
               </li>
-            <% end %>
-          </ul>
-        </nav>
+            </ul>
+          </details>
+        </section>
 
         <%!-- Season: combinable toggles, persist across category navigation --%>
         <section id="facet-season">
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
+          <h3 class="mb-2 hidden text-xs font-bold uppercase tracking-[0.15em] text-stone-400 lg:block">
             Hooaeg
           </h3>
-          <ul class="flex flex-wrap gap-1.5">
-            <li :for={{season, label, count} <- season_pills(@facets)}>
+          <ul class="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:pb-0">
+            <li :for={{season, label, count} <- season_pills(@facets)} class="shrink-0">
               <.link
                 id={"season-#{season}"}
                 patch={shop_path(@tree, @category, toggle_value(@filters, :season, season))}
@@ -159,15 +117,113 @@
             </li>
           </ul>
         </section>
+      </div>
+
+      <button
+        id="filters-toggle"
+        type="button"
+        phx-click={JS.toggle(to: "#filters-panel")}
+        class="mb-3 flex w-full items-center justify-between rounded-full border border-orange-200 bg-white px-5 py-2.5 text-sm font-bold text-stone-700 lg:hidden"
+      >
+        <span class="flex items-center gap-2">
+          <.icon name="hero-adjustments-horizontal" class="size-5 text-orange-500" />
+          Rohkem filtreid
+        </span>
+        <.icon name="hero-chevron-down-micro" class="size-4" />
+      </button>
+
+      <div
+        id="filters-panel"
+        class="hidden divide-y divide-orange-100 border-y border-orange-100 lg:block"
+      >
+        <%!-- Category navigation --%>
+        <% audiences = CategoryTree.audiences(@tree, @category_counts) %>
+        <.filter_section id="filter-categories" title="Kategooriad" open={@category != nil}>
+          <nav id="category-nav" aria-label="Kategooriad">
+            <ul
+              :if={length(audiences) > 1}
+              id="audience-switcher"
+              class="mb-3 flex flex-wrap gap-1.5"
+            >
+              <li :for={audience <- audiences}>
+                <.link
+                  id={"audience-#{audience.slug}"}
+                  patch={audience_path(@tree, audience, @filters)}
+                  class={[
+                    "inline-flex rounded-full border px-3 py-1 text-sm transition",
+                    if(CategoryTree.audience(@tree, @category).id == audience.id,
+                      do: "border-orange-500 bg-orange-500 font-bold text-white",
+                      else: "border-orange-200 bg-white text-stone-600 hover:border-orange-400"
+                    )
+                  ]}
+                >
+                  {audience.name_et}
+                </.link>
+              </li>
+            </ul>
+            <.link
+              :if={@category}
+              id="category-nav-all"
+              patch={shop_path(@tree, nil, @filters)}
+              class="mb-1 flex items-center gap-1 text-sm text-stone-500 transition-colors hover:text-orange-600"
+            >
+              <.icon name="hero-arrow-left-micro" class="size-4" /> Kõik tooted
+            </.link>
+            <ul class="space-y-0.5">
+              <%= for {family, children} <- category_nav(@tree, @category, @category_counts) do %>
+                <li>
+                  <.link
+                    id={"category-link-#{family.slug}"}
+                    patch={shop_path(@tree, family, @filters)}
+                    class={[
+                      "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition-colors",
+                      if(@category && family.id == @category.id,
+                        do: "bg-orange-100 font-bold text-orange-700",
+                        else: "text-stone-600 hover:bg-orange-50 hover:text-orange-600"
+                      )
+                    ]}
+                  >
+                    <span>{family.name_et}</span>
+                    <span class="text-xs text-stone-400">
+                      {Map.get(@category_counts, family.id, 0)}
+                    </span>
+                  </.link>
+                  <ul
+                    :if={children != []}
+                    class="ml-3 mt-0.5 space-y-0.5 border-l border-orange-100 pl-2"
+                  >
+                    <li :for={child <- children}>
+                      <.link
+                        id={"category-link-#{child.slug}"}
+                        patch={shop_path(@tree, child, @filters)}
+                        class={[
+                          "flex items-center justify-between rounded-lg px-2.5 py-1 text-sm transition-colors",
+                          if(@category && child.id == @category.id,
+                            do: "bg-orange-100 font-bold text-orange-700",
+                            else: "text-stone-600 hover:bg-orange-50 hover:text-orange-600"
+                          )
+                        ]}
+                      >
+                        <span>{child.name_et}</span>
+                        <span class="text-xs text-stone-400">
+                          {Map.get(@category_counts, child.id, 0)}
+                        </span>
+                      </.link>
+                    </li>
+                  </ul>
+                </li>
+              <% end %>
+            </ul>
+          </nav>
+        </.filter_section>
 
         <%!-- Waterproof: single toggle, persists across category navigation --%>
-        <section
+        <.filter_section
           :if={waterproof_count(@facets) > 0 or @filters[:waterproof]}
           id="facet-waterproof"
+          title="Veekindel"
+          open={@filters[:waterproof] == true}
         >
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-            Veekindel
-          </h3>
           <ul class="flex flex-wrap gap-1.5">
             <li>
               <.link
@@ -187,16 +243,17 @@
               </.link>
             </li>
           </ul>
-        </section>
+        </.filter_section>
 
         <%!-- Enum facets --%>
         <%= for key <- [:gender, :age_group],
                 links = facet_links(@facets, key, @filters),
                 links != [] do %>
-          <section id={"facet-#{key}"}>
-            <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-              {KirbsWeb.Shop.Labels.facet_title(key)}
-            </h3>
+          <.filter_section
+            id={"facet-#{key}"}
+            title={KirbsWeb.Shop.Labels.facet_title(key)}
+            open={@filters[key] != nil}
+          >
             <ul class="flex flex-wrap gap-1.5">
               <li :for={{value, label, count} <- links}>
                 <.link
@@ -216,43 +273,16 @@
                 </.link>
               </li>
             </ul>
-          </section>
+          </.filter_section>
         <% end %>
 
-        <%!-- Size --%>
-        <section :if={@facets.size != [] or @filters[:size]} id="facet-size">
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-            Suurus
-          </h3>
-          <ul class="flex flex-wrap gap-1.5">
-            <li :for={
-              {value, label, count} <- sorted_sizes(facet_links(@facets, :size, @filters))
-            }>
-              <.link
-                id={"facet-size-#{value}"}
-                patch={shop_path(@tree, @category, toggle_value(@filters, :size, value))}
-                title={"#{count} eset"}
-                aria-pressed={to_string(selected?(@filters, :size, value))}
-                class={[
-                  "inline-flex min-w-10 items-center justify-center rounded-lg border px-2.5 py-1 text-sm font-semibold transition",
-                  if(selected?(@filters, :size, value),
-                    do: "border-orange-500 bg-orange-500 text-white",
-                    else:
-                      "border-orange-200 bg-white text-stone-600 hover:border-orange-400 hover:text-orange-600"
-                  )
-                ]}
-              >
-                {label}
-              </.link>
-            </li>
-          </ul>
-        </section>
-
         <%!-- Brand --%>
-        <section :if={@facets.brand != [] or @filters[:brand]} id="facet-brand">
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-            Bränd
-          </h3>
+        <.filter_section
+          :if={@facets.brand != [] or @filters[:brand]}
+          id="facet-brand"
+          title="Bränd"
+          open={@filters[:brand] != nil}
+        >
           <ul class="max-h-64 space-y-0.5 overflow-y-auto pr-1">
             <li :for={{value, label, count} <- facet_links(@facets, :brand, @filters)}>
               <.link
@@ -272,13 +302,14 @@
               </.link>
             </li>
           </ul>
-        </section>
+        </.filter_section>
 
         <%!-- Price --%>
-        <section id="facet-price">
-          <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-stone-400">
-            Hind (€)
-          </h3>
+        <.filter_section
+          id="facet-price"
+          title="Hind (€)"
+          open={@filters[:min_price] != nil or @filters[:max_price] != nil}
+        >
           <.form
             for={@price_form}
             id="shop-price-form"
@@ -311,7 +342,7 @@
               <.icon name="hero-check-micro" class="size-4" />
             </button>
           </.form>
-        </section>
+        </.filter_section>
       </div>
     </aside>
 
